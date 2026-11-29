@@ -101,15 +101,18 @@ defmodule PhoenixKitCatalogue.MixProject do
 
   defp deps do
     [
-      # Floor 3.5.0, the minimum core every PhoenixKit module requires. It
-      # carries everything this module builds on: the machine API
+      # Floor 3.10.0, core's first Content-Security-Policy release
+      # (`PhoenixKitWeb.CSP`, and a CSP-clean `<.input>` and
+      # `<.preview_card>`, which this module renders), so the module works
+      # under a nonce policy on every core the pin admits. It also carries
+      # everything the earlier 3.5.0 floor did: the machine API
       # (`PhoenixKit.API.Tool`, `api_tools/0`, `Activity.log_many/2`), the
       # shared toolkits (`PhoenixKitWeb.Actor`, `TreePicker`,
       # `ResourceFolders`, `PhoenixKitWeb.Attachments`, `Users.ViewPrefs`) and
       # the `file_references/0` and `expected_schema/0` callbacks.
       # Patch-precise floor in the compound form, so the ceiling stays open
       # through every core 3.x (see test/core_pin_conformance_test.exs).
-      pk_dep(:phoenix_kit, ">= 3.5.0 and < 4.0.0"),
+      pk_dep(:phoenix_kit, ">= 3.10.0 and < 4.0.0"),
       # mdex_native (pulled in transitively through phoenix_kit's mdex dep)
       # builds from source when MDEX_NATIVE_BUILD=1 is set in the
       # environment; that path requires rustler itself, not just

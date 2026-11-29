@@ -11,7 +11,7 @@ and import/export. Admin-only LiveView UI; no public routes of its own; the shop
 semantics live in module `@moduledoc`s and `dev_docs/` — this file holds
 conventions, contracts and non-obvious boundaries.
 
-- **Depends on:** `phoenix_kit` `>= 3.5.0 and < 4.0.0` (Hex, patch-precise
+- **Depends on:** `phoenix_kit` `>= 3.10.0 and < 4.0.0` (Hex, patch-precise
   floor — see the comment in `mix.exs` and `test/core_pin_conformance_test.exs`),
   `phoenix_kit_ai` `~> 0.27` (hard dep; the AI-translate integration is
   duck-typed through `ai_translatables/0`), `phoenix_kit_entities` `~> 0.7`
@@ -499,13 +499,15 @@ The module works under a host policy like `script-src 'self' 'nonce-…'`
   binding, a hook, or name the behaviour with a `data-pkc-*` attribute handled
   by a delegated listener in `priv/static/assets/phoenix_kit_catalogue.js`
   ("DECLARATIVE HANDLERS": `data-pkc-img-error="hide"`, `data-pkc-zero-clear`).
-  The module's own attributes, not core's `data-pk-*`: those listeners are
-  absent from the cores below the first CSP release, which the pin still allows.
+  The module's own attributes, not core's `data-pk-*`: the module's
+  components must not depend on how core's listeners evolve. The floor
+  (3.10.0) is core's first CSP release, so core's own components this module
+  renders (`<.input>`, `<.preview_card>`) are CSP-clean on every admitted core.
 - **No inline `<script>` / `<style>` without the host's nonce.** There is none
   today (a `Phoenix.LiveView.ColocatedHook` script is compiled out of the
-  template). A new one takes `nonce={…}` from a feature-detected
-  `PhoenixKitWeb.CSP.nonce/1` (`Code.ensure_loaded?/1` +
-  `function_exported?/3`, called through a variable module; `nil` renders no attribute).
+  template). A new one takes `nonce={PhoenixKitWeb.CSP.nonce(:script)}` (or
+  `:style`), present on every core the 3.10.0 floor admits; `nil`, the
+  value without a host nonce, renders no attribute.
   A `<style>` created from JS is stamped first with
   `window.PhoenixKitInternals.adoptStyle(el)` when that exists.
 - `test/web/csp_inline_tags_test.exs` enforces both over `lib/` and the JS
@@ -618,9 +620,9 @@ Pointers, not docs — the moduledocs are the contract.
   keeps those tools out of the registry on a core that lacks the gate — no
   core the pin admits does since the floor reached 3.5.0, so it is a
   fail-closed safety net now, not a version switch. The
-  `phoenix_kit` floor in `mix.exs` is 3.5.0, which includes the shop API
-  (`PhoenixKit.API.Tool`, `Activity.log_many/2`); a newer API need raises it
-  again.
+  `phoenix_kit` floor in `mix.exs` is 3.10.0, which includes the shop API
+  (`PhoenixKit.API.Tool`, `Activity.log_many/2`, both since 3.5.0); a newer
+  API need raises it again.
   `update_products` refuses a sku another live item of the catalogue holds
   (`sku_taken`; no DB index backs it).
   Guide: `dev_docs/guides/api-tools.md`; tests: `test/phoenix_kit_catalogue/api/`,
