@@ -1,7 +1,63 @@
-## Unreleased
+## 0.51.0 - 2026-11-29
+
+Review: `dev_docs/WEEK_REVIEW_2026-10-27_11-29.md` (the whole range) and
+`dev_docs/pull_requests/2026/161-price-units-supplier-contacts/`.
+
+**Requirements.** `phoenix_kit` `>= 3.10.0 and < 4.0.0` (was `>= 2.65.0`).
+Two migrations, V7 and V8: run `mix phoenix_kit.update`. Dependencies
+refreshed to PhoenixKit 3.10.0, phoenix_kit_ai 0.31.0 and
+phoenix_kit_entities 0.8.0.
+
+### Added
+
+- **Numeric item dimensions and unit conversions (V7).** Items get
+  `length_mm`, `width_mm`, `thickness_mm` (`numeric(10,3)`, stored as given,
+  never reordered) and `pack_size`, with `area_m2` / `volume_m3` as Postgres
+  generated columns. Supplier rows get `cost_unit` (what `unit_cost` is for)
+  and their own `pack_size`. `Catalogue.convert/5` converts a quantity between
+  an item's base unit, `m2`, `m3` and `pack`, and
+  `Catalogue.supplier_cost_per/3` expresses a supplier's cost per any of them:
+  pure, exact `Decimal`, one division made last, nothing rounded. A price
+  revision and a duplicate carry the new fields (#159).
+- **Dimensions in the admin and the shop API.** The item form has a
+  "Dimensions and packaging" block with a live area and volume; the supplier
+  row dialog sets the cost unit and the supplier's pack. The detail page has
+  six optional, sortable size columns and a from–to size filter in Filters,
+  kept in the URL (`?size=`). Listings, search and counts take `dimensions:`
+  (`Catalogue.filter_by_dimensions/2`). The shop API reads the size fields as
+  decimal strings, writes them in `create_products` / `update_products` and
+  filters `list_products` by `*_min` / `*_max` (#159).
+- **Dimensions and supplier terms in import and export.** Nine new import
+  columns: length, width, thickness and pack size on the item; SKU, cost,
+  currency, cost unit and pack size on its supplier row. A size is
+  millimetres (comma or dot decimal, an `mm` suffix tolerated); any other
+  unit, a value its column cannot hold, or an ambiguous `1,200` rejects the
+  row and is never converted. Supplier values need a supplier: the mapping and
+  confirm steps warn when there is none, and the result counts the rows whose
+  values were skipped (`supplier_values_skipped`). The Universal JSON export
+  carries the sizes as decimal strings and each item's current supplier rows
+  as `suppliers`, primary first, and maps itself on re-import (#159).
+- **Day, week, month and year price units**, in the item form's services
+  group, with import aliases in every shipped locale (plural, abbreviated and
+  2–4/partitive forms, NFC-normalised before matching). A month or a year is
+  a calendar period: nothing converts one into days.
+- **Supplier contacts (V8).** `phoenix_kit_cat_supplier_contacts` holds any
+  number of contacts per supplier (person, phone, email, url, address,
+  other), at most one primary per kind. V8 backfills each supplier's
+  non-blank `contact_info` into one classified primary. `contact_info` is kept
+  as the summary of the primaries, and a `create_supplier` / `update_supplier`
+  that writes it goes through the same setter, so a supplier that has only
+  ever used `contact_info` reads back exactly what was written. Local
+  suppliers' resolve maps now carry `email`, `phone` and a fallback `website`
+  from the primaries. Hosts edit them with `put_supplier_contacts/3`,
+  `add_supplier_contact/3`, `delete_supplier_contact/3` and
+  `set_primary_supplier_contact/3` (#161).
 
 ### Changed
 
+- **Core pin raised to `>= 3.10.0 and < 4.0.0`**: 3.5.0 is the minimum core
+  every PhoenixKit module requires (the feature detection for older cores is
+  gone), and 3.10.0 is core's first Content-Security-Policy release.
 - **The module renders no inline event handlers, so it works under a nonce
   `Content-Security-Policy`** (`script-src 'self' 'nonce-…'`, no
   `'unsafe-inline'`; core's `guides/content-security-policy.md`). The
@@ -9,14 +65,35 @@
   item picker) is now `data-pkc-img-error="hide"`, and the quantity field's
   `onfocus` / `onblur` / `onkeydown` (a zero clears on focus) is
   `data-pkc-zero-clear`. Both are handled by delegated listeners in the
-  module's own `phoenix_kit_catalogue.js` (`js_sources/0`), so they behave the
-  same on every supported core. A host must load `phoenix_kit_modules.js`, as
+  module's own `phoenix_kit_catalogue.js` (`js_sources/0`). Together with the
+  3.10.0 core floor (core's first CSP release, whose `<.input>` and
+  `<.preview_card>` carry no inline handlers either), the module works under
+  such a policy on every core the pin admits. A host must load `phoenix_kit_modules.js`, as
   it already does for the category tree's drag and drop. The module has no
   inline `<script>` or `<style>` (its colocated hooks are compiled into the
   host's bundle). `test/web/csp_inline_tags_test.exs` fails on a new inline
   handler or an inline tag without a nonce. Not covered: inline `style="…"`
   attributes, and the vendored pdf.js viewer (`priv/static/pdfjs/`).
   (#158)
+
+### Fixed
+
+- A size, pack size, supplier cost or minimum order that its `numeric` column
+  cannot hold, or would round, is a changeset error (and an import row error)
+  instead of a Postgres error: the item form no longer crashes, a shop API
+  batch answers per row, and an import no longer stops halfway. A supplier
+  SKU over 100 characters is refused the same way.
+- A sort by a size column is kept on reload and no longer resets other open
+  detail pages to Manual order.
+- The `create_products` dry run validates each row with the item changeset,
+  so it no longer previews as created a row the real call refuses.
+- A bare "Currency" import header is no longer taken for the supplier's
+  currency (a `€` in it rejected every row of a file with no supplier);
+  skip-duplicates compares the sizes.
+- `convert/5` refuses NaN and ±Infinity, and converts `m3` ↔ `m2` for an item
+  counted in m³.
+- A supplier contact edit of a supplier deleted meanwhile answers
+  `{:error, :not_found}` instead of raising.
 
 ## 0.50.0 - 2026-10-27
 
