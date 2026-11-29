@@ -16,7 +16,8 @@ defmodule PhoenixKitCatalogue.Errors do
       `{:duplicate_referenced_catalogue, uuid}`,
       `{:invalid_price, raw}`, `{:invalid_markup, raw}`,
       `{:invalid_dimension, raw}`, `{:invalid_pack_size, raw}`,
-      `{:invalid_supplier_cost, raw}`, `{:invalid_currency_code, raw}`,
+      `{:invalid_supplier_cost, raw}`, `{:invalid_supplier_pack_size, raw}`,
+      `{:invalid_supplier_sku, raw}`, `{:invalid_currency_code, raw}`,
       `{:invalid_cost_unit, raw}`,
       `{:sheet_empty, sheet}`, `{:sheet_read_failed, sheet, raw}`,
       `{:xlsx_open_failed, raw}`, `{:xlsx_read_failed, raw}`,
@@ -433,6 +434,22 @@ defmodule PhoenixKitCatalogue.Errors do
       Gettext.gettext(
         PhoenixKitCatalogue.Gettext,
         "Invalid supplier cost: %{raw}",
+        raw: truncate(raw)
+      )
+
+  def message({:invalid_supplier_pack_size, raw}),
+    do:
+      Gettext.gettext(
+        PhoenixKitCatalogue.Gettext,
+        "Invalid supplier pack size: %{raw}",
+        raw: truncate(raw)
+      )
+
+  def message({:invalid_supplier_sku, raw}),
+    do:
+      Gettext.gettext(
+        PhoenixKitCatalogue.Gettext,
+        "Supplier SKU is longer than 100 characters: %{raw}",
         raw: truncate(raw)
       )
 

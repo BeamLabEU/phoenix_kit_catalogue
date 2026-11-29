@@ -86,8 +86,18 @@ defmodule PhoenixKitCatalogue.Web.SizeFilter do
 
   defp put_bounds(acc, field, [min, max]) do
     case {number(min), number(max)} do
-      {nil, nil} -> acc
-      bounds -> Map.put(acc, field, bounds)
+      {nil, nil} ->
+        acc
+
+      # Typed the wrong way round ("18–12"): the range meant, not an
+      # empty list.
+      {%Decimal{} = low, %Decimal{} = high} = bounds ->
+        if Decimal.gt?(low, high),
+          do: Map.put(acc, field, {high, low}),
+          else: Map.put(acc, field, bounds)
+
+      bounds ->
+        Map.put(acc, field, bounds)
     end
   end
 

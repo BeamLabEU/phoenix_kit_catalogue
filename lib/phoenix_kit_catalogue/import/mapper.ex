@@ -261,7 +261,6 @@ defmodule PhoenixKitCatalogue.Import.Mapper do
     "supplier_cost" => :supplier_cost,
     "supplier_currency" => :supplier_currency,
     "supplier currency" => :supplier_currency,
-    "currency" => :supplier_currency,
     "supplier_cost_unit" => :supplier_cost_unit,
     "supplier cost unit" => :supplier_cost_unit,
     "cost unit" => :supplier_cost_unit,
@@ -511,6 +510,7 @@ defmodule PhoenixKitCatalogue.Import.Mapper do
       price_matches?(import_item, existing) and
       markup_matches?(import_item, existing) and
       unit_matches?(import_item, existing) and
+      sizes_match?(import_item, existing) and
       item_type_matches?(import_item, existing, catalogue_type) and
       category_matches?(existing, category_uuid) and
       language_matches?(import_item, existing, language)
@@ -523,6 +523,19 @@ defmodule PhoenixKitCatalogue.Import.Mapper do
 
   defp unit_matches?(import_item, existing),
     do: (import_item[:unit] || "piece") == (existing.unit || "piece")
+
+  # A row with no size column matches whatever size the item has; a row
+  # that names one only matches an item of that size, so "Birch plywood
+  # 18 mm" is not skipped as a duplicate of the 12 mm one.
+  defp sizes_match?(import_item, existing) do
+    Enum.all?([:length_mm, :width_mm, :thickness_mm, :pack_size], fn field ->
+      case {Map.get(import_item, field), Map.get(existing, field)} do
+        {nil, _} -> true
+        {_, nil} -> false
+        {a, b} -> Decimal.equal?(a, b)
+      end
+    end)
+  end
 
   defp price_matches?(import_item, existing) do
     case {import_item[:base_price], existing.base_price} do
@@ -828,7 +841,7 @@ defmodule PhoenixKitCatalogue.Import.Mapper do
         acc
 
       trimmed ->
-        case positive_decimal(String.replace(trimmed, ~r/\s*mm$/iu, "")) do
+        case positive_decimal(String.replace(trimmed, ~r/\s*mm$/iu, ""), target) do
           {:ok, decimal} -> Map.put(acc, target, decimal)
           :error -> Map.put_new(acc, :_dimension_error, trimmed)
         end
@@ -841,7 +854,7 @@ defmodule PhoenixKitCatalogue.Import.Mapper do
         acc
 
       trimmed ->
-        case positive_decimal(trimmed) do
+        case positive_decimal(trimmed, :pack_size) do
           {:ok, decimal} -> Map.put(acc, :pack_size, decimal)
           :error -> Map.put_new(acc, :_pack_size_error, trimmed)
         end
@@ -862,13 +875,20 @@ defmodule PhoenixKitCatalogue.Import.Mapper do
     Map.put(acc, :data, Map.put(data, field_name, String.trim(value)))
   end
 
-  defp put_supplier_term(acc, :supplier_sku, value, _unit_map),
-    do: supplier_term(acc, :supplier_sku, value)
+  # The column is `varchar(100)`; a longer code would fail the row's
+  # supplier link after the item exists, so it rejects the row up front.
+  defp put_supplier_term(acc, :supplier_sku, value, _unit_map) do
+    if String.length(value) <= 100,
+      do: supplier_term(acc, :supplier_sku, value),
+      else: Map.put_new(acc, :_supplier_sku_error, value)
+  end
 
   defp put_supplier_term(acc, :supplier_cost, value, _unit_map) do
-    case normalize_price(value) do
-      {:ok, decimal} -> supplier_term(acc, :supplier_cost, decimal)
-      :error -> Map.put_new(acc, :_supplier_cost_error, value)
+    with {:ok, decimal} <- normalize_price(value),
+         true <- Item.fits_column?(:unit_cost, decimal) do
+      supplier_term(acc, :supplier_cost, decimal)
+    else
+      _ -> Map.put_new(acc, :_supplier_cost_error, value)
     end
   end
 
@@ -883,7 +903,7 @@ defmodule PhoenixKitCatalogue.Import.Mapper do
   # Never coerced to "piece" the way an item's unit is: a cost read as per
   # piece when the file said something else is a wrong price.
   defp put_supplier_term(acc, :supplier_cost_unit, value, unit_map) do
-    normalized = String.downcase(value)
+    normalized = unit_key(value)
 
     unit =
       Map.get(unit_map, value) || Map.get(unit_map, normalized) ||
@@ -895,9 +915,9 @@ defmodule PhoenixKitCatalogue.Import.Mapper do
   end
 
   defp put_supplier_term(acc, :supplier_pack_size, value, _unit_map) do
-    case positive_decimal(value) do
+    case positive_decimal(value, :pack_size) do
       {:ok, decimal} -> supplier_term(acc, :supplier_pack_size, decimal)
-      :error -> Map.put_new(acc, :_pack_size_error, value)
+      :error -> Map.put_new(acc, :_supplier_pack_size_error, value)
     end
   end
 
@@ -907,14 +927,19 @@ defmodule PhoenixKitCatalogue.Import.Mapper do
   end
 
   # A plain number above zero, comma or dot decimal — no currency signs
-  # and no thousands grouping, which a size never carries.
-  defp positive_decimal(value) do
-    case Decimal.parse(String.replace(value, ",", ".")) do
-      {%Decimal{coef: coef} = decimal, ""} when is_integer(coef) ->
-        if Decimal.compare(decimal, 0) == :gt, do: {:ok, decimal}, else: :error
-
-      _other ->
-        :error
+  # and no thousands grouping, which a size never carries — that fits the
+  # column it is written to. "1,200" is refused rather than read as 1.2:
+  # it is just as likely a thousands-grouped 1200, and a size off by a
+  # factor of a thousand is multiplied by every sheet sold.
+  defp positive_decimal(value, field) do
+    with false <- value =~ ~r/^[1-9]\d{0,2},\d{3}$/,
+         {%Decimal{coef: coef} = decimal, ""} when is_integer(coef) <-
+           Decimal.parse(String.replace(value, ",", ".")),
+         :gt <- Decimal.compare(decimal, 0),
+         true <- Item.fits_column?(field, decimal) do
+      {:ok, decimal}
+    else
+      _other -> :error
     end
   end
 
@@ -925,6 +950,8 @@ defmodule PhoenixKitCatalogue.Import.Mapper do
     _dimension_error: :invalid_dimension,
     _pack_size_error: :invalid_pack_size,
     _supplier_cost_error: :invalid_supplier_cost,
+    _supplier_sku_error: :invalid_supplier_sku,
+    _supplier_pack_size_error: :invalid_supplier_pack_size,
     _currency_error: :invalid_currency_code,
     _cost_unit_error: :invalid_cost_unit
   ]

@@ -4042,6 +4042,12 @@ msgstr "Неверный размер упаковки: %{raw}"
 msgid "Invalid supplier cost: %{raw}"
 msgstr "Неверная цена поставщика: %{raw}"
 
+msgid "Invalid supplier pack size: %{raw}"
+msgstr "Неверный размер упаковки поставщика: %{raw}"
+
+msgid "Supplier SKU is longer than 100 characters: %{raw}"
+msgstr "SKU поставщика длиннее 100 символов: %{raw}"
+
 msgid "Invalid currency: %{raw}. Use a three-letter code such as EUR."
 msgstr "Неверная валюта: %{raw}. Используйте трёхбуквенный код, например EUR."
 
@@ -4051,8 +4057,8 @@ msgstr "Неизвестная единица цены: %{raw}"
 msgid "Mapped without a supplier: %{columns}. These values will not be imported. Map a supplier column or choose a supplier."
 msgstr "Сопоставлено без поставщика: %{columns}. Эти значения не будут импортированы. Сопоставьте столбец поставщика или выберите поставщика."
 
-msgid "%{count} rows: supplier values skipped (no supplier)."
-msgstr "Строк: %{count} — значения поставщика пропущены (нет поставщика)."
+msgid "Rows whose supplier values were skipped (no supplier): %{count}"
+msgstr "Строк, где значения поставщика пропущены (нет поставщика): %{count}"
 
 msgid "day"
 msgstr "день"

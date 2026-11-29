@@ -21,6 +21,8 @@ defmodule PhoenixKitCatalogue.Web.SizeFilterTest do
              }
 
       assert SizeFilter.decode("t:6.5-6.5") == %{thickness_mm: {d("6.5"), d("6.5")}}
+      # Bounds the wrong way round are the range meant, not an empty list.
+      assert SizeFilter.decode("t:18-12") == %{thickness_mm: {d(12), d(18)}}
     end
 
     test "decode drops what it cannot read and never raises" do
@@ -132,6 +134,15 @@ defmodule PhoenixKitCatalogue.Web.SizeFilterTest do
       refute shown?(view, ctx.bare)
       # The Filters button counts it.
       assert has_element?(view, "button[title='Filters'] .badge", "1")
+    end
+
+    test "a ?size= on a catalogue with no sized item left filters nothing", ctx do
+      plain = fixture_catalogue(%{name: "Hardware sizes"})
+      hinge = fixture_item(%{name: "Hinge", catalogue_uuid: plain.uuid})
+
+      {view, html} = open_table(ctx.conn, "#{@base}/#{plain.uuid}?size=t:12-18")
+      refute html =~ ~s(id="catalogue-size-filter")
+      assert shown?(view, hinge)
     end
 
     test "a filtered link opens filtered, with the bounds in the form", ctx do

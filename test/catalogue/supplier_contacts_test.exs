@@ -196,6 +196,31 @@ defmodule PhoenixKitCatalogue.Catalogue.SupplierContactsTest do
              ]
     end
 
+    test "a contact_info-only supplier reads back each write, whatever its kind" do
+      s = supplier(%{contact_info: "call Mari"})
+
+      for text <- ["mari@x.ee", "+372 5555 1234", "https://x.ee", "Kraana, Tallinn", "z@x.ee"] do
+        {:ok, s} = Catalogue.update_supplier(stored(s), %{contact_info: text})
+        assert s.contact_info == text
+        assert stored(s).contact_info == text
+      end
+
+      # The earlier values are still there, as plain contacts.
+      contacts = Catalogue.list_supplier_contacts(s)
+      assert [%{kind: "email", value: "z@x.ee"}] = Enum.filter(contacts, & &1.is_primary)
+      assert Enum.any?(contacts, &(&1.value == "+372 5555 1234" and not &1.is_primary))
+    end
+
+    test "a contact edit of a supplier deleted meanwhile answers :not_found" do
+      s = supplier(%{contact_info: "sales@kraana.ee"})
+      {:ok, _} = Catalogue.delete_supplier(s)
+
+      assert {:error, :not_found} =
+               Catalogue.add_supplier_contact(s, %{kind: "phone", value: "+372 5555 1234"})
+
+      assert {:error, :not_found} = Catalogue.put_supplier_contacts(s, [])
+    end
+
     test "update_supplier replaces that kind's primary and keeps the others" do
       s = supplier()
 

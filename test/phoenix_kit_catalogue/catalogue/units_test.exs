@@ -129,6 +129,15 @@ defmodule PhoenixKitCatalogue.Catalogue.UnitsTest do
     end
   end
 
+  describe "convert/5 from base unit m3" do
+    test "m³ and m² need the thickness alone, both ways" do
+      board = %Item{unit: "m3", thickness_mm: d(18)}
+      assert_decimal(Catalogue.convert(board, 100, "m2", "m3"), "1.8")
+      assert_decimal(Catalogue.convert(board, d("1.8"), "m3", "m2"), "100")
+      assert Catalogue.convert(%Item{unit: "m3"}, 1, "m3", "m2") == {:error, :missing_dimensions}
+    end
+  end
+
   describe "convert/5 errors" do
     test "a unit outside the list is unknown, on either side" do
       assert Catalogue.convert(sheet(), 1, "pallet", "m3") == {:error, :unknown_unit}
@@ -167,6 +176,12 @@ defmodule PhoenixKitCatalogue.Catalogue.UnitsTest do
     test "a float quantity is refused, like a string that is no number" do
       assert_raise ArgumentError, fn -> Catalogue.convert(sheet(), 1.5, "sheet", "m3") end
       assert_raise ArgumentError, fn -> Catalogue.convert(sheet(), "many", "sheet", "m3") end
+
+      for not_finite <- ["NaN", "Infinity", "-Infinity", Decimal.new("NaN")] do
+        assert_raise ArgumentError, fn ->
+          Catalogue.convert(sheet(), not_finite, "sheet", "m3")
+        end
+      end
     end
   end
 

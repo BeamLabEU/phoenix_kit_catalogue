@@ -805,6 +805,39 @@ defmodule PhoenixKitCatalogue.Web.CatalogueDetailLiveTest do
       assert reset =~ "DIR-1"
     end
 
+    test "a size-column sort survives a reload and reaches other open pages",
+         %{conn: conn} do
+      catalogue = fixture_catalogue(%{name: "Size sort cat"})
+
+      fixture_item(%{
+        name: "Long item",
+        catalogue_uuid: catalogue.uuid,
+        position: 0,
+        length_mm: 2500
+      })
+
+      fixture_item(%{
+        name: "Short item",
+        catalogue_uuid: catalogue.uuid,
+        position: 1,
+        length_mm: 600
+      })
+
+      {:ok, changer, _} = live(conn, url(catalogue.uuid) <> "?mode=items")
+      {:ok, viewer, _} = live(conn, url(catalogue.uuid) <> "?mode=items")
+
+      render_click(changer, "sort_items", %{"sort_by" => "length_mm"})
+
+      assert PhoenixKit.Settings.get_setting("catalogue_sort_detail_items", nil) ==
+               "length_mm:asc"
+
+      {:ok, fresh, _html} = live(conn, url(catalogue.uuid) <> "?mode=items")
+      assert :sys.get_state(fresh.pid).socket.assigns.items_sort_by == :length_mm
+
+      _ = render(viewer)
+      assert :sys.get_state(viewer.pid).socket.assigns.items_sort_by == :length_mm
+    end
+
     test "detail sorts are shared across users and follow live", %{conn: conn} do
       catalogue = fixture_catalogue(%{name: "Global sort cat"})
       fixture_item(%{name: "Alpha item", catalogue_uuid: catalogue.uuid, position: 1})

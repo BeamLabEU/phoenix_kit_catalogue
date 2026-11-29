@@ -4034,6 +4034,12 @@ msgstr ""
 msgid "Invalid supplier cost: %{raw}"
 msgstr ""
 
+msgid "Invalid supplier pack size: %{raw}"
+msgstr ""
+
+msgid "Supplier SKU is longer than 100 characters: %{raw}"
+msgstr ""
+
 msgid "Invalid currency: %{raw}. Use a three-letter code such as EUR."
 msgstr ""
 
@@ -4043,7 +4049,7 @@ msgstr ""
 msgid "Mapped without a supplier: %{columns}. These values will not be imported. Map a supplier column or choose a supplier."
 msgstr ""
 
-msgid "%{count} rows: supplier values skipped (no supplier)."
+msgid "Rows whose supplier values were skipped (no supplier): %{count}"
 msgstr ""
 
 msgid "day"

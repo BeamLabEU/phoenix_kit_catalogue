@@ -13,11 +13,11 @@ conventions, contracts and non-obvious boundaries.
 
 - **Depends on:** `phoenix_kit` `>= 3.5.0 and < 4.0.0` (Hex, patch-precise
   floor — see the comment in `mix.exs` and `test/core_pin_conformance_test.exs`),
-  `phoenix_kit_ai` `~> 0.24` (hard dep; the AI-translate integration is
-  duck-typed through `ai_translatables/0`), `phoenix_kit_entities` `~> 0.4`
+  `phoenix_kit_ai` `~> 0.27` (hard dep; the AI-translate integration is
+  duck-typed through `ai_translatables/0`), `phoenix_kit_entities` `~> 0.7`
   (hard dep; attribute sets and supplier fields report `:entities_disabled`
   rather than crash when the module is off or too old),
-  `phoenix_kit_comments` `~> 0.4` (**test-only** dep — every call in `lib/` is
+  `phoenix_kit_comments` `~> 0.5` (**test-only** dep — every call in `lib/` is
   guarded with `Code.ensure_loaded?/1` and `lib/` must keep compiling without
   the package). Non-kit deps: `phoenix_live_view`, `xlsx_reader`, `nimble_csv`,
   `saxy`, `ex_pdfium`, and `rustler` (optional, only for source builds of
@@ -140,8 +140,8 @@ Repo-local aliases:
   `ItemSupplierInfos`, `Counts`, `Translations`, `Duplication`,
   `AttributeSets`, `SupplierFields`, `SupplierComments`, `SupplierContacts`,
   `CrmLink`, `Dependencies`, `AiNotes`, `Units`, `PdfLibrary`, `PdfEngines`,
-  `PubSub`,
-  `ActivityLog`, `Trash`, `Shared`, `Helpers`). A new public function goes
+  `PubSub`, `ActivityLog`, `Trash`, `Attributes`, `BrowseState`,
+  `DeleteGuards`, `ItemPaging`, `RefLookup`, `Shared`, `Helpers`). A new public function goes
   in its section module with its `@doc` and `@spec`, plus a `defdelegate` in
   the facade. A section calls
   another section's public function through the facade, and a private helper
@@ -223,9 +223,12 @@ Repo-local aliases:
   `priv/static/assets/phoenix_kit_catalogue.js`, declared by `js_sources/0`
   under the global `PhoenixKitCatalogueHooks`; a host that skips the
   `:phoenix_kit_js_sources` compiler entry loses tree drag-and-drop and
-  view-preference persistence with `unknown hook found for "…"` and nothing
-  else. A hook must reach the LiveSocket at construction, so **never register
-  one from an inline `<script>`**: morphdom does not execute an inserted script
+  view-preference persistence with `unknown hook found for "…"`, and — with
+  no error at all — the declarative handlers the same file installs (see
+  Content-Security-Policy): a broken thumbnail stays a broken-image icon and
+  a quantity field no longer clears its zero on focus. A hook must reach
+  the LiveSocket at construction, so **never register one from an inline
+  `<script>`**: morphdom does not execute an inserted script
   tag, so it works on a hard load and silently does nothing on a LiveView
   navigation. The item picker, the item-selector modal and the browse
   component instead use colocated hooks (`Phoenix.LiveView.ColocatedHook`),
@@ -312,7 +315,12 @@ Schemas (all `@primary_key {:uuid, UUIDv7, autogenerate: true}`):
   Optional numeric size in mm (`length_mm`, `width_mm`, `thickness_mm`),
   stored as given — never sorted or swapped, their order is the host's to
   define — with `area_m2` / `volume_m3` as Postgres generated columns
-  (read-only in the schema), and a nominal `pack_size` in base units.
+  (read-only in the schema), and a nominal `pack_size` in base units. The
+  changeset refuses what its `numeric` column would not keep exactly
+  (`Item.validate_column_digits/2`: a size under 10⁷ mm with at most 3
+  decimals, a pack under 10¹⁰ with at most 4; the supplier row's
+  `unit_cost`, `min_order_qty` and `pack_size` too) — Postgres would raise
+  on the first and silently round the second.
 - `ItemSupplierInfo` — per-item supplier purchase info (cost, currency, lead
   time, primary flag). `cost_unit` says what `unit_cost` is for (`nil` = the
   item's base unit) and `pack_size` is the supplier's own pack (`nil` = the
@@ -607,8 +615,10 @@ Pointers, not docs — the moduledocs are the contract.
   a core that enforces the confirmation gate. A category goes with its subtree
   (`items: :cascade`, the admin's default), and the dry run of an always-confirm
   tool carries `requires_confirmation: true` (`Common.preview/2`). `API.Gate`
-  keeps those tools out of the registry on a core that lacks the gate. The
-  `phoenix_kit` floor in `mix.exs` is 3.5.0, which ships the shop API
+  keeps those tools out of the registry on a core that lacks the gate — no
+  core the pin admits does since the floor reached 3.5.0, so it is a
+  fail-closed safety net now, not a version switch. The
+  `phoenix_kit` floor in `mix.exs` is 3.5.0, which includes the shop API
   (`PhoenixKit.API.Tool`, `Activity.log_many/2`); a newer API need raises it
   again.
   `update_products` refuses a sku another live item of the catalogue holds
@@ -782,8 +792,9 @@ Pointers, not docs — the moduledocs are the contract.
   which it keeps as the summary of the primaries in kind order. A
   `create_supplier`/`update_supplier` that changes `contact_info` is routed
   through it in the same transaction (the text becomes the primary of the
-  kind it looks like), so a supplier with one contact reads back exactly
-  what was written. Never write `contact_info` with `update_all` or a
+  kind it looks like — the only primary, unless the supplier already has
+  primaries of several kinds), so a supplier that has only ever used
+  `contact_info` reads back exactly what was written. Never write `contact_info` with `update_all` or a
   changeset of your own. Resolve maps of local suppliers take `email`,
   `phone` (and a missing `website`) from the primaries. The module has no
   supplier form (suppliers are managed in CRM), so there is no editor here;
@@ -808,15 +819,20 @@ Pointers, not docs — the moduledocs are the contract.
   logged when the operator has closed the tab. A size column
   (`length_mm`, `width_mm`, `thickness_mm`) is millimetres — a plain number,
   comma or dot decimal, an `mm` suffix tolerated — and a value in any other
-  unit rejects the row; it is never converted. The supplier-row columns
+  unit rejects the row; it is never converted. So does a value its
+  column cannot hold (`Item.fits_column?/2`: more integer digits or
+  decimals than the `numeric` keeps, a supplier SKU over 100 characters),
+  and a thousands-grouped `1,200`, which is not read as 1.2 — a bad cell is
+  a row error, never a Postgres error that stops the import halfway. A
+  bare "Currency" header is not taken for the supplier's. The supplier-row columns
   (`supplier_sku`, `supplier_cost`, `supplier_currency`,
   `supplier_cost_unit`, `supplier_pack_size`) travel as `:_supplier_terms`
   and are written with the row the executor attaches to the item, so they
   need a supplier (a mapped column or the fixed one); without one they are
   not saved: the mapping and confirm steps warn before the import
   (`ImportLive.orphan_supplier_values/2`, never blocking), and the result
-  counts the rows (`supplier_values_skipped`) for the report. A cost unit is never coerced to `piece`
-  the way an item's unit is. `Mapper`'s `@exact_headers` is tried before
+  counts the rows (`supplier_values_skipped`) for the report. A cost unit
+  is never coerced to `piece` the way an item's unit is. `Mapper`'s `@exact_headers` is tried before
   the substring patterns and holds the export's own keys, so an exported
   file maps itself.
 - **Export** — `PhoenixKitCatalogue.Export.build/1` with a

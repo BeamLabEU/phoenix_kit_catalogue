@@ -1521,7 +1521,7 @@ defmodule PhoenixKitCatalogue.GettextTest do
 
   @v7_strings [
     "Mapped without a supplier: %{columns}. These values will not be imported. Map a supplier column or choose a supplier.",
-    "%{count} rows: supplier values skipped (no supplier).",
+    "Rows whose supplier values were skipped (no supplier): %{count}",
     "Unknown unit.",
     "The item has no dimensions to convert this unit with.",
     "The item has no pack size.",
@@ -1552,6 +1552,8 @@ defmodule PhoenixKitCatalogue.GettextTest do
     "Invalid pack size: %{raw}",
     "Invalid size: %{raw}. Write it in millimetres, as a number above zero.",
     "Invalid supplier cost: %{raw}",
+    "Invalid supplier pack size: %{raw}",
+    "Supplier SKU is longer than 100 characters: %{raw}",
     "Supplier cost",
     "Supplier cost is per",
     "Supplier currency",

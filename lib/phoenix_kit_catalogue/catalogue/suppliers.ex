@@ -171,8 +171,14 @@ defmodule PhoenixKitCatalogue.Catalogue.Suppliers do
   # A contact the text would become does not validate: the error is the
   # supplier's, on the field that was written.
   defp contact_error({:error, %Ecto.Changeset{data: %SupplierContact{}} = contact}, cs, action) do
-    message = Enum.map_join(contact.errors, ", ", fn {_field, {msg, _}} -> msg end)
-    {:error, %{Ecto.Changeset.add_error(cs, :contact_info, message) | action: action}}
+    # Each error with its own options, so a `%{count}` in one still
+    # interpolates where the form shows it.
+    cs =
+      Enum.reduce(contact.errors, cs, fn {_field, {msg, opts}}, acc ->
+        Ecto.Changeset.add_error(acc, :contact_info, msg, opts)
+      end)
+
+    {:error, %{cs | action: action}}
   end
 
   defp contact_error(result, _changeset, _action), do: result

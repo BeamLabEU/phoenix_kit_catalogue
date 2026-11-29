@@ -4028,6 +4028,12 @@ msgstr "Ungültige Packungsgröße: %{raw}"
 msgid "Invalid supplier cost: %{raw}"
 msgstr "Ungültiger Lieferantenpreis: %{raw}"
 
+msgid "Invalid supplier pack size: %{raw}"
+msgstr "Ungültige Packungsgröße des Lieferanten: %{raw}"
+
+msgid "Supplier SKU is longer than 100 characters: %{raw}"
+msgstr "Lieferanten-SKU ist länger als 100 Zeichen: %{raw}"
+
 msgid "Invalid currency: %{raw}. Use a three-letter code such as EUR."
 msgstr "Ungültige Währung: %{raw}. Bitte einen dreistelligen Code wie EUR verwenden."
 
@@ -4037,8 +4043,8 @@ msgstr "Unbekannte Preiseinheit: %{raw}"
 msgid "Mapped without a supplier: %{columns}. These values will not be imported. Map a supplier column or choose a supplier."
 msgstr "Ohne Lieferant zugeordnet: %{columns}. Diese Werte werden nicht importiert. Ordnen Sie eine Lieferantenspalte zu oder wählen Sie einen Lieferanten."
 
-msgid "%{count} rows: supplier values skipped (no supplier)."
-msgstr "%{count} Zeilen: Lieferantenwerte übersprungen (kein Lieferant)."
+msgid "Rows whose supplier values were skipped (no supplier): %{count}"
+msgstr "Zeilen, deren Lieferantenwerte übersprungen wurden (kein Lieferant): %{count}"
 
 msgid "day"
 msgstr "Tag"

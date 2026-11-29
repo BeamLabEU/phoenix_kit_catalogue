@@ -24,8 +24,11 @@ defmodule PhoenixKitCatalogue.Catalogue.SupplierContacts do
       the primary of the kind it looks like (`SupplierContact.classify/1`),
       replacing that kind's primary value or adding one, and the column
       is rewritten from the primaries. Free text of no one kind (an edited
-      summary) becomes the `other` primary and the other kinds' primaries
-      step down, so the column reads back exactly what was written; the
+      summary), and any text written to a supplier with at most one
+      primary (every supplier that has only ever used `contact_info`),
+      becomes the only primary — the other kinds' primaries step down — so
+      the column reads back exactly what was written. A supplier with
+      primaries of several kinds keeps the other kinds' primaries. The
       current summary written back unchanged changes nothing. A blank
       write unsets every primary.
 
@@ -155,11 +158,12 @@ defmodule PhoenixKitCatalogue.Catalogue.SupplierContacts do
   unchanged.
 
   Returns `{:ok, supplier}` with `:contacts` loaded and `contact_info`
-  current, or `{:error, changeset}` for the first contact that does not
-  validate (nothing is written then).
+  current, `{:error, changeset}` for the first contact that does not
+  validate (nothing is written then), or `{:error, :not_found}` when the
+  supplier no longer exists.
   """
   @spec put_supplier_contacts(Supplier.t(), [spec()], keyword()) ::
-          {:ok, Supplier.t()} | {:error, Ecto.Changeset.t()}
+          {:ok, Supplier.t()} | {:error, Ecto.Changeset.t() | :not_found}
   def put_supplier_contacts(%Supplier{} = supplier, specs, opts \\ []) when is_list(specs) do
     edit_contacts(supplier, fn _current -> specs end, opts, &settle_primaries/1)
   end
@@ -174,12 +178,14 @@ defmodule PhoenixKitCatalogue.Catalogue.SupplierContacts do
   defp edit_contacts(supplier, fun, opts, settle \\ &Function.identity/1) do
     tx =
       repo().transaction(fn ->
-        supplier = lock_supplier!(supplier)
-        current = list_supplier_contacts(supplier)
-
-        case fun.(current) do
+        with %Supplier{} = supplier <- lock_supplier(supplier),
+             current = list_supplier_contacts(supplier),
+             specs when is_list(specs) <- fun.(current) do
+          write_specs(supplier, current, specs, settle)
+        else
+          # Deleted meanwhile (another admin's delete, a stale form).
+          nil -> {:error, :not_found}
           {:error, _} = error -> error
-          specs -> write_specs(supplier, current, specs, settle)
         end
       end)
 
@@ -245,7 +251,7 @@ defmodule PhoenixKitCatalogue.Catalogue.SupplierContacts do
   becomes primary on its own.
   """
   @spec add_supplier_contact(Supplier.t(), spec(), keyword()) ::
-          {:ok, Supplier.t()} | {:error, Ecto.Changeset.t()}
+          {:ok, Supplier.t()} | {:error, Ecto.Changeset.t() | :not_found}
   def add_supplier_contact(%Supplier{} = supplier, attrs, opts \\ []) when is_map(attrs) do
     new = attrs |> atomize() |> Map.delete(:uuid)
 
@@ -272,7 +278,7 @@ defmodule PhoenixKitCatalogue.Catalogue.SupplierContacts do
   contact of that kind becomes primary. An unknown uuid changes nothing.
   """
   @spec delete_supplier_contact(Supplier.t(), Ecto.UUID.t(), keyword()) ::
-          {:ok, Supplier.t()} | {:error, Ecto.Changeset.t()}
+          {:ok, Supplier.t()} | {:error, Ecto.Changeset.t() | :not_found}
   def delete_supplier_contact(%Supplier{} = supplier, contact_uuid, opts \\ []) do
     edit_contacts(
       supplier,
@@ -322,7 +328,8 @@ defmodule PhoenixKitCatalogue.Catalogue.SupplierContacts do
   # the column from the primaries. Returns the supplier as now stored.
   @spec apply_legacy_contact_info(Supplier.t()) :: Supplier.t()
   def apply_legacy_contact_info(%Supplier{} = supplier) do
-    lock_supplier!(supplier)
+    # The caller has just written this row in the same transaction.
+    %Supplier{} = lock_supplier(supplier)
     current = list_supplier_contacts(supplier)
     text = String.trim(supplier.contact_info || "")
 
@@ -352,24 +359,28 @@ defmodule PhoenixKitCatalogue.Catalogue.SupplierContacts do
   # the kind's primary takes the new value, else a new primary is added.
   defp legacy_specs(specs, ""), do: Enum.map(specs, &%{&1 | is_primary: false})
 
-  # Free text that is no one kind (`"Mari, +372 5555 5555"`, an edited
-  # summary) stands for the whole summary: it becomes the only primary, the
-  # other kinds' primaries stay as plain contacts, and the column reads back
-  # exactly what was written — never the old primaries plus the new text.
+  # The text stands for the whole summary — the other kinds' primaries
+  # stay as plain contacts, it becomes the only primary, and the column
+  # reads back exactly what was written — when it is free text that is no
+  # one kind (`"Mari, +372 5555 5555"`, an edited summary), and when the
+  # supplier has at most one primary: the shape of every supplier that has
+  # only ever used `contact_info`, where an email replaced by a phone must
+  # not stay the primary email. A supplier with primaries of several kinds
+  # (set through the contact functions) keeps the others: the text then
+  # replaces its own kind's primary only.
   defp legacy_specs(specs, text) do
-    case SupplierContact.classify(text) do
-      "other" -> legacy_free_text(specs, text)
-      kind -> legacy_of_kind(specs, text, kind)
-    end
-  end
+    kind = SupplierContact.classify(text)
 
-  defp legacy_free_text(specs, text) do
-    specs
-    |> Enum.map(fn
-      %{kind: "other"} = spec -> spec
-      spec -> %{spec | is_primary: false}
-    end)
-    |> legacy_of_kind(text, "other")
+    if kind == "other" or Enum.count(specs, & &1.is_primary) <= 1 do
+      specs
+      |> Enum.map(fn
+        %{kind: ^kind} = spec -> spec
+        spec -> %{spec | is_primary: false}
+      end)
+      |> legacy_of_kind(text, kind)
+    else
+      legacy_of_kind(specs, text, kind)
+    end
   end
 
   defp legacy_of_kind(specs, text, kind) do
@@ -446,9 +457,11 @@ defmodule PhoenixKitCatalogue.Catalogue.SupplierContacts do
     updated
   end
 
-  defp lock_supplier!(supplier) do
+  defp lock_supplier(%Supplier{uuid: nil}), do: nil
+
+  defp lock_supplier(supplier) do
     from(s in Supplier, where: s.uuid == ^supplier.uuid, lock: "FOR UPDATE")
-    |> repo().one!()
+    |> repo().one()
   end
 
   defp contacts_query(supplier_uuid) do

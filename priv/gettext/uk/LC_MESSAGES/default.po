@@ -4042,6 +4042,12 @@ msgstr "Недійсний розмір упаковки: %{raw}"
 msgid "Invalid supplier cost: %{raw}"
 msgstr "Недійсна ціна постачальника: %{raw}"
 
+msgid "Invalid supplier pack size: %{raw}"
+msgstr "Недійсний розмір упаковки постачальника: %{raw}"
+
+msgid "Supplier SKU is longer than 100 characters: %{raw}"
+msgstr "SKU постачальника довший за 100 символів: %{raw}"
+
 msgid "Invalid currency: %{raw}. Use a three-letter code such as EUR."
 msgstr "Недійсна валюта: %{raw}. Використовуйте трилітерний код, наприклад EUR."
 
@@ -4051,8 +4057,8 @@ msgstr "Невідома одиниця ціни: %{raw}"
 msgid "Mapped without a supplier: %{columns}. These values will not be imported. Map a supplier column or choose a supplier."
 msgstr "Зіставлено без постачальника: %{columns}. Ці значення не буде імпортовано. Зіставте стовпець постачальника або виберіть постачальника."
 
-msgid "%{count} rows: supplier values skipped (no supplier)."
-msgstr "Рядків: %{count} — значення постачальника пропущено (немає постачальника)."
+msgid "Rows whose supplier values were skipped (no supplier): %{count}"
+msgstr "Рядків, де значення постачальника пропущено (немає постачальника): %{count}"
 
 msgid "day"
 msgstr "день"

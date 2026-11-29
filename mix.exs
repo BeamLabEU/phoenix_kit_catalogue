@@ -115,8 +115,9 @@ defmodule PhoenixKitCatalogue.MixProject do
       # environment; that path requires rustler itself, not just
       # rustler_precompiled. Same declaration as phoenix_kit's own mix.exs.
       {:rustler, ">= 0.0.0", optional: true},
-      # 0.24 is the floor: the translation sweep worker is a source for
-      # `PhoenixKitAI.TranslationSweep`, first shipped in phoenix_kit_ai 0.24.0.
+      # The translation sweep worker is a source for
+      # `PhoenixKitAI.TranslationSweep`, first shipped in phoenix_kit_ai 0.24.0;
+      # the pin has since moved to 0.27.
       pk_dep(:phoenix_kit_ai, "~> 0.27"),
       # Attribute sets ride the entities engine as MANAGED blueprints
       # (2026-08-18 rework). The Managed contract + on_behalf_of write

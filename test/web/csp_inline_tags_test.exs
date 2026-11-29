@@ -26,7 +26,11 @@ defmodule PhoenixKitCatalogue.Web.CSPInlineTagsTest do
             ~w(mousedown mouseup mouseover mouseout mousemove mouseenter mouseleave) ++
             ~w(touchstart touchend touchmove pointerdown pointerup pointermove) ++
             ~w(dragstart dragend dragover dragenter dragleave animationend transitionend)
-  @handler Regex.compile!("\\son[a-z]+=[\"'{]|\\son(?:#{Enum.join(@events, "|")})\\s*=\\s*[\"'{]")
+  # Case-insensitive: HTML attribute names are, so `onError="…"` runs too.
+  @handler Regex.compile!(
+             "\\son[a-z]+=[\"'{]|\\son(?:#{Enum.join(@events, "|")})\\s*=\\s*[\"'{]",
+             "i"
+           )
   @js_url ~r/\b(?:href|src|action|formaction)\s*=\s*["'{]\s*["']?\s*javascript:/i
 
   test "no inline <script> or <style> in lib/ is written without a nonce" do
@@ -64,7 +68,8 @@ defmodule PhoenixKitCatalogue.Web.CSPInlineTagsTest do
       for file <- @bundles,
           {line, number} <- file |> File.read!() |> String.split("\n") |> Enum.with_index(1),
           not (line =~ ~r{^\s*(//|\*)}),
-          line =~ ~r/\son[a-z]+=\\?["']/ or line =~ ~r/javascript:/i,
+          line =~ ~r/\son[a-z]+\s*=\s*(?:\\?["'`]|\$\{|\w)/i or
+            line =~ ~r/setAttribute\(\s*["'`]on/i or line =~ ~r/javascript:/i,
           do: "#{file}:#{number}"
 
     assert offenders == [], Enum.join(offenders, "\n")
@@ -90,7 +95,8 @@ defmodule PhoenixKitCatalogue.Web.CSPInlineTagsTest do
     for bad <- [
           ~s|<img onerror="this.remove()" />|,
           ~s|<input onfocus={@js} />|,
-          ~s|<a onclick = 'go()'>|
+          ~s|<a onclick = 'go()'>|,
+          ~s|<img onError="x()" />|
         ],
         do: assert(handler?(bad))
 

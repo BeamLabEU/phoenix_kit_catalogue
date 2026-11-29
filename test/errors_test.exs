@@ -257,6 +257,16 @@ defmodule PhoenixKitCatalogue.ErrorsTest do
       assert Errors.message({:invalid_price, "abc"}) == "Invalid price: abc"
     end
 
+    test "{:invalid_supplier_pack_size, raw}" do
+      assert Errors.message({:invalid_supplier_pack_size, "0"}) ==
+               "Invalid supplier pack size: 0"
+    end
+
+    test "{:invalid_supplier_sku, raw}" do
+      assert Errors.message({:invalid_supplier_sku, "X"}) ==
+               "Supplier SKU is longer than 100 characters: X"
+    end
+
     test "{:invalid_markup, raw}" do
       assert Errors.message({:invalid_markup, "xyz"}) == "Invalid markup: xyz"
     end

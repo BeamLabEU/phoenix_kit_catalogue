@@ -62,6 +62,20 @@ defmodule PhoenixKitCatalogue.Schemas.Item do
   # Units that count whole things, so one of them has an area and a volume.
   @countable_units ~w(piece set pair sheet roll)
 
+  # What each numeric column holds — {integer digits, decimal places}:
+  # `numeric(10,3)` for a dimension, `numeric(14,4)` for a pack size and
+  # for the supplier row's cost and minimum order. Postgres raises on a
+  # value with more integer digits and silently rounds one with more
+  # decimals, so both are refused before the write.
+  @column_digits %{
+    length_mm: {7, 3},
+    width_mm: {7, 3},
+    thickness_mm: {7, 3},
+    pack_size: {10, 4},
+    unit_cost: {10, 4},
+    min_order_qty: {10, 4}
+  }
+
   @doc "The base units one of which is a thing with a size: `piece`, `set`, `pair`, `sheet`, `roll`."
   @spec countable_units() :: [String.t()]
   def countable_units, do: @countable_units
@@ -287,15 +301,68 @@ defmodule PhoenixKitCatalogue.Schemas.Item do
     )
   end
 
-  # Above zero, with the V7 CHECK of the same rule named so a write that
-  # skips the validation still comes back as a changeset error.
+  # Above zero and within the column, with the V7 CHECK of the same rule
+  # named so a write that skips the validation still comes back as a
+  # changeset error.
   defp validate_positive(changeset, field) do
     changeset
     |> validate_number(field, greater_than: 0)
+    |> validate_column_digits(field)
     |> check_constraint(field,
       name: "phoenix_kit_cat_items_#{field}_check",
       message: "must be greater than 0"
     )
+  end
+
+  @doc """
+  Adds an error when the decimal in `field` would not fit its column
+  (`length_mm` / `width_mm` / `thickness_mm`: 7 integer digits and 3
+  decimals; `pack_size`, and the supplier row's `unit_cost` and
+  `min_order_qty`: 10 and 4) — Postgres would raise on the first and round
+  the second away. `ItemSupplierInfo` uses it for its own columns of that
+  type.
+  """
+  @spec validate_column_digits(Ecto.Changeset.t(), atom()) :: Ecto.Changeset.t()
+  def validate_column_digits(changeset, field) do
+    validate_change(changeset, field, fn ^field, value ->
+      case column_digits_error(field, value) do
+        nil -> []
+        message -> [{field, message}]
+      end
+    end)
+  end
+
+  @doc """
+  Whether `value` fits the column of `field` (see
+  `validate_column_digits/2`). The importer asks it so a value the column
+  cannot hold is a row error, not a failed import.
+  """
+  @spec fits_column?(atom(), Decimal.t()) :: boolean()
+  def fits_column?(field, %Decimal{} = value), do: column_digits_error(field, value) == nil
+
+  defp column_digits_error(field, %Decimal{coef: coef} = value) when is_integer(coef) do
+    {integers, places} = Map.fetch!(@column_digits, field)
+    limit = Decimal.new(1, 1, integers)
+
+    cond do
+      Decimal.compare(Decimal.abs(value), limit) != :lt ->
+        "must be less than #{Decimal.to_string(limit, :normal)}"
+
+      decimal_places(value) > places ->
+        "has more than #{places} decimal places"
+
+      true ->
+        nil
+    end
+  end
+
+  defp column_digits_error(_field, _value), do: "is invalid"
+
+  defp decimal_places(%Decimal{} = value) do
+    case Decimal.normalize(value) do
+      %Decimal{exp: exp} when exp < 0 -> -exp
+      _ -> 0
+    end
   end
 
   @doc """

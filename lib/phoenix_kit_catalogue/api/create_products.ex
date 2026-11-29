@@ -187,7 +187,7 @@ defmodule PhoenixKitCatalogue.API.CreateProducts do
     plan
     |> Enum.map(fn
       {:create, ref, attrs, _attributes} ->
-        Common.row_ok(ref, "created", nil, %{"fields" => stringify(attrs)})
+        preview_create(ref, attrs)
 
       {:skip, ref, existing_id, why} ->
         skipped(ref, existing_id, why)
@@ -196,6 +196,22 @@ defmodule PhoenixKitCatalogue.API.CreateProducts do
         Common.row_error(ref, :validation_failed, message, context)
     end)
     |> Common.preview()
+  end
+
+  # The changeset the real call builds, so a row the write would refuse (a
+  # size of 0, more decimals than the column keeps) is not previewed — and
+  # fingerprinted for the confirmation — as created. Database constraints
+  # (a slug or external id taken meanwhile) still only show on the write.
+  defp preview_create(ref, attrs) do
+    case Catalogue.change_item(%Item{}, attrs) do
+      %Ecto.Changeset{valid?: true} ->
+        Common.row_ok(ref, "created", nil, %{"fields" => stringify(attrs)})
+
+      changeset ->
+        Common.row_error(ref, :validation_failed, "The item is not valid.", %{
+          "errors" => Common.changeset_errors(changeset)
+        })
+    end
   end
 
   defp stringify(attrs), do: Map.new(attrs, fn {key, value} -> {to_string(key), value} end)

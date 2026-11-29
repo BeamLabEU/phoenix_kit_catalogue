@@ -2059,9 +2059,8 @@ defmodule PhoenixKitCatalogue.Web.CatalogueDetailLive do
   # Stored ids are validated by ViewConfig against TableConfig's
   # sortable columns for the scope, so these total maps only ever see
   # known ids — the fallbacks are for defense, not routing.
-  defp detail_items_sort_field(by)
-       when by in ~w(position name sku base_price status),
-       do: String.to_existing_atom(by)
+  defp detail_items_sort_field(by) when by in @items_sort_field_strs,
+    do: String.to_existing_atom(by)
 
   defp detail_items_sort_field(_), do: :position
 
@@ -3835,6 +3834,10 @@ defmodule PhoenixKitCatalogue.Web.CatalogueDetailLive do
   # back with the Active tab.
   defp active_size_filter(%{assigns: assigns}), do: active_size_filter(assigns)
   defp active_size_filter(%{view_mode: "deleted"}), do: %{}
+  # No sized item left (the last one trashed, its size cleared): the
+  # pop-up no longer offers the control, so a `?size=` still in the URL
+  # must not keep the list empty with no way to clear it.
+  defp active_size_filter(%{size_filter_available?: false}), do: %{}
   defp active_size_filter(assigns), do: SizeFilter.decode(assigns[:size_filter])
 
   defp active_dimensions(source), do: source |> active_size_filter() |> SizeFilter.to_dimensions()

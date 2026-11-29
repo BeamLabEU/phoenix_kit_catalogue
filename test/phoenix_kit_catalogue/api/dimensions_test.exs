@@ -141,6 +141,32 @@ defmodule PhoenixKitCatalogue.API.DimensionsTest do
     assert {["Fine"], 1} = list_names(catalogue, %{})
   end
 
+  test "a size the column cannot hold fails its row, in the dry run too", %{
+    catalogue: catalogue
+  } do
+    items = [
+      %{"name" => "Huge", "sku" => "H-0", "length_mm" => 10_000_000},
+      %{"name" => "Fine grained", "sku" => "FG-0", "thickness_mm" => "18.0005"},
+      %{"name" => "Zero", "sku" => "Z-1", "thickness_mm" => 0},
+      %{"name" => "Fine", "sku" => "F-1", "thickness_mm" => 18}
+    ]
+
+    input = %{"catalogue_id" => catalogue.uuid, "items" => items}
+
+    assert {:preview, %{"rows" => preview}, _fingerprint} =
+             ApiCase.call(@create, input, %{dry_run?: true})
+
+    assert ["error", "error", "error", "created"] = Enum.map(preview, & &1["action"])
+
+    assert {:ok, %{"results" => results}} = ApiCase.call(@create, input)
+    assert Enum.map(results, & &1["action"]) == Enum.map(preview, & &1["action"])
+
+    assert [%{"path" => "length_mm", "message" => "must be less than 10000000"}] =
+             hd(results)["error"]["context"]["errors"]
+
+    assert {["Fine"], 1} = list_names(catalogue, %{})
+  end
+
   test "update_products changes and clears them", %{catalogue: catalogue} do
     item = sheet(catalogue, "Plywood 18")
 

@@ -89,7 +89,8 @@ defmodule PhoenixKitCatalogue.API.Tools do
           "already exists is skipped with already_exists and the existing id: nothing is ever overwritten. " <>
           "A sku and an external_id are stored and matched exactly as sent (not trimmed). " <>
           "length_mm, width_mm and thickness_mm (millimetres) and pack_size (units per pack) are numbers or " <>
-          "decimal strings above zero, stored as sent; area_m2 and volume_m3 are derived and read-only. " <>
+          "decimal strings above zero (a size below 10000000 with at most 3 decimals, a pack below " <>
+          "10000000000 with at most 4), stored as sent; area_m2 and volume_m3 are derived and read-only. " <>
           "New items have no price and are not visible in the shop until ecommerce.set_prices and " <>
           "ecommerce.set_availability are called. Rows are independent; each answers created, skipped or error. " <>
           "A request over the confirmation threshold (50 rows by default) answers confirmation_required and " <>

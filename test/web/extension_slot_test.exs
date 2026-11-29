@@ -55,6 +55,16 @@ defmodule PhoenixKitCatalogue.Web.ExtensionSlotTest do
     |> String.replace(~s( data-phoenix-kit=""), "")
     |> String.replace(~s( data-pk-admin=""), "")
     |> String.replace(~r{<style data-pk-mobile-inputs="">.*?</style>}s, "")
+    # Core's own chrome, which changes with core releases and is not the
+    # form: its inline scripts (the theme bootstrap and switcher, which vary
+    # in number too; this module renders none, see
+    # test/web/csp_inline_tags_test.exs), its theme stylesheet, and how its
+    # decimal `<.input>` clears a zero (inline handlers before core's CSP
+    # release, `data-pk-zero-clear` after).
+    |> String.replace(~r{<script>.*?</script>}s, "")
+    |> String.replace(~r{<style data-phoenix-kit-themes="">.*?</style>}s, "")
+    |> String.replace(~r{ onfocus="[^"]*" onblur="[^"]*" onkeydown="[^"]*"}, " ZERO-CLEAR")
+    |> String.replace(~s( data-pk-zero-clear=""), " ZERO-CLEAR")
     # Core's theme buttons encode a `JS.dispatch` payload map. A small map
     # with atom keys lists them in atom-creation order (OTP 26+), so
     # "event" and "detail" trade places depending on what the run loaded

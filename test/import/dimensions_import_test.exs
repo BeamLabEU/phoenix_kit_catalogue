@@ -37,7 +37,7 @@ defmodule PhoenixKitCatalogue.Import.DimensionsImportTest do
         "Pack size",
         "supplier_sku",
         "supplier_cost",
-        "Currency",
+        "Supplier currency",
         "Cost unit",
         "Supplier pack size"
       ]
@@ -65,6 +65,13 @@ defmodule PhoenixKitCatalogue.Import.DimensionsImportTest do
         |> Enum.map(& &1.target)
 
       refute :supplier_cost in targets
+    end
+
+    test "a bare Currency header is not taken for the supplier's" do
+      # A price list's currency column is no supplier's: mapped, a "€" in it
+      # would reject every row of a file that has no supplier at all.
+      [_name, currency] = Mapper.auto_detect_mappings(["Name", "Currency"])
+      refute currency.target == :supplier_currency
     end
 
     test "every new target is offered by name" do
@@ -134,6 +141,42 @@ defmodule PhoenixKitCatalogue.Import.DimensionsImportTest do
       end
     end
 
+    test "a value its column cannot hold rejects the row instead of failing the import" do
+      row = fn changes ->
+        base = ["Big", "", "", "", "", "", "", "", "", ""]
+        Enum.reduce(changes, base, fn {idx, value}, acc -> List.replace_at(acc, idx, value) end)
+      end
+
+      assert [{1, {:invalid_dimension, "12345678"}}] = plan([row.(%{3 => "12345678"})]).errors
+      assert [{1, {:invalid_dimension, "12,3456"}}] = plan([row.(%{3 => "12,3456"})]).errors
+
+      assert [{1, {:invalid_pack_size, "12345678901"}}] =
+               plan([row.(%{4 => "12345678901"})]).errors
+
+      long_sku = String.duplicate("X", 101)
+      assert [{1, {:invalid_supplier_sku, ^long_sku}}] = plan([row.(%{5 => long_sku})]).errors
+
+      assert [{1, {:invalid_supplier_cost, "123456789012"}}] =
+               plan([row.(%{6 => "123456789012"})]).errors
+
+      # The largest values the columns keep still import.
+      assert plan([row.(%{1 => "9999999,999", 4 => "9999999999.9999"})]).errors == []
+    end
+
+    test "a thousands-grouped size is refused rather than read as a decimal" do
+      for bad <- ["1,200", "2,500 mm"] do
+        plan = plan([["Bad", bad, "", "", "", "", "", "", "", ""]])
+        assert [{1, {:invalid_dimension, ^bad}}] = plan.errors
+      end
+
+      # A leading zero, or other than three decimals, is a plain decimal comma.
+      plan = plan([["Ok", "0,125", "6,5", "12,25", "", "", "", "", "", ""]])
+      assert plan.errors == []
+      assert [%{length_mm: l, width_mm: w}] = plan.items
+      assert same?(l, "0.125")
+      assert same?(w, "6.5")
+    end
+
     test "each other bad value names itself" do
       row = fn changes ->
         base = ["Bad", "", "", "", "", "", "", "", "", ""]
@@ -143,7 +186,7 @@ defmodule PhoenixKitCatalogue.Import.DimensionsImportTest do
       assert [{1, {:invalid_pack_size, "0"}}] = plan([row.(%{4 => "0"})]).errors
       assert [{1, {:invalid_supplier_cost, "cheap"}}] = plan([row.(%{6 => "cheap"})]).errors
       assert [{1, {:invalid_currency_code, "euro"}}] = plan([row.(%{7 => "euro"})]).errors
-      assert [{1, {:invalid_pack_size, "many"}}] = plan([row.(%{9 => "many"})]).errors
+      assert [{1, {:invalid_supplier_pack_size, "many"}}] = plan([row.(%{9 => "many"})]).errors
       # A cost unit is never coerced to "piece" the way an item's unit is.
       assert [{1, {:invalid_cost_unit, "pallet"}}] = plan([row.(%{8 => "pallet"})]).errors
     end

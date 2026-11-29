@@ -13,7 +13,8 @@ defmodule PhoenixKitCatalogue.Catalogue.Units do
     * a **countable** base unit (`Item.countable_units/0`: `piece`, `set`,
       `pair`, `sheet`, `roll`) ↔ `m2` through `length_mm × width_mm`, and ↔
       `m3` through all three dimensions;
-    * base unit `m2` ↔ `m3` through `thickness_mm` alone;
+    * base unit `m2` ↔ `m3`, and base unit `m3` ↔ `m2`, through
+      `thickness_mm` alone;
     * `pack` ↔ the base unit through the pack size — the supplier's
       (`supplier_info:`) when it has one, else the item's — and on through
       the base unit to `m2` / `m3`.
@@ -152,6 +153,7 @@ defmodule PhoenixKitCatalogue.Catalogue.Units do
       unit == "pack" -> pack_in_base(pack_size)
       base in Item.countable_units() -> size_in_base(unit, item)
       base == "m2" and unit == "m3" -> thickness_in_base(item)
+      base == "m3" and unit == "m2" -> area_in_volume_base(item)
       true -> {:error, :not_convertible}
     end
   end
@@ -171,6 +173,12 @@ defmodule PhoenixKitCatalogue.Catalogue.Units do
 
   defp thickness_in_base(%Item{}), do: {:error, :missing_dimensions}
 
+  # One m² of an item counted in m³ is `thickness` (in metres) of it.
+  defp area_in_volume_base(%Item{thickness_mm: %Decimal{} = thickness}),
+    do: {:ok, {Decimal.mult(thickness, @mm_to_m), @one}}
+
+  defp area_in_volume_base(%Item{}), do: {:error, :missing_dimensions}
+
   defp per(%Decimal{} = size), do: {:ok, {@one, size}}
   defp per(nil), do: {:error, :missing_dimensions}
 
@@ -184,12 +192,14 @@ defmodule PhoenixKitCatalogue.Catalogue.Units do
     if Decimal.equal?(divisor, @one), do: numerator, else: Decimal.div(numerator, divisor)
   end
 
-  defp to_decimal!(%Decimal{} = quantity), do: quantity
+  # `coef` is an integer for a finite number; NaN and ±Infinity are no
+  # quantity, and would come back as a NaN price rather than an error.
+  defp to_decimal!(%Decimal{coef: coef} = quantity) when is_integer(coef), do: quantity
   defp to_decimal!(quantity) when is_integer(quantity), do: Decimal.new(quantity)
 
   defp to_decimal!(quantity) when is_binary(quantity) do
     case Decimal.parse(String.trim(quantity)) do
-      {decimal, ""} -> decimal
+      {%Decimal{coef: coef} = decimal, ""} when is_integer(coef) -> decimal
       _other -> raise ArgumentError, "not a decimal quantity: #{inspect(quantity)}"
     end
   end

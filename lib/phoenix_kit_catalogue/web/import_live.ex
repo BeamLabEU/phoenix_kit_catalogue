@@ -2809,7 +2809,7 @@ defmodule PhoenixKitCatalogue.Web.ImportLive do
         >
           <.icon name="hero-exclamation-triangle" class="w-5 h-5 shrink-0" />
           <p class="text-sm">
-            {Gettext.gettext(PhoenixKitCatalogue.Gettext, "%{count} rows: supplier values skipped (no supplier).", count: @import_result.supplier_values_skipped)}
+            {Gettext.gettext(PhoenixKitCatalogue.Gettext, "Rows whose supplier values were skipped (no supplier): %{count}", count: @import_result.supplier_values_skipped)}
           </p>
         </div>
 

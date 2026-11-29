@@ -4028,6 +4028,12 @@ msgstr "Vigane pakendi suurus: %{raw}"
 msgid "Invalid supplier cost: %{raw}"
 msgstr "Vigane tarnija hind: %{raw}"
 
+msgid "Invalid supplier pack size: %{raw}"
+msgstr "Vigane tarnija pakendi suurus: %{raw}"
+
+msgid "Supplier SKU is longer than 100 characters: %{raw}"
+msgstr "Tarnija SKU on pikem kui 100 märki: %{raw}"
+
 msgid "Invalid currency: %{raw}. Use a three-letter code such as EUR."
 msgstr "Vigane valuuta: %{raw}. Kasuta kolmetähelist koodi, näiteks EUR."
 
@@ -4037,8 +4043,8 @@ msgstr "Tundmatu hinnaühik: %{raw}"
 msgid "Mapped without a supplier: %{columns}. These values will not be imported. Map a supplier column or choose a supplier."
 msgstr "Vastendatud ilma tarnijata: %{columns}. Neid väärtusi ei impordita. Vastenda tarnija veerg või vali tarnija."
 
-msgid "%{count} rows: supplier values skipped (no supplier)."
-msgstr "%{count} rida: tarnija väärtused jäeti vahele (tarnija puudub)."
+msgid "Rows whose supplier values were skipped (no supplier): %{count}"
+msgstr "Read, mille tarnija väärtused jäeti vahele (tarnija puudub): %{count}"
 
 msgid "day"
 msgstr "päev"

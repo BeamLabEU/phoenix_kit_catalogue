@@ -117,7 +117,7 @@ defmodule PhoenixKitCatalogue.Web.ImportLiveWizardTest do
       )
 
       assert view |> element("#import-supplier-values-skipped") |> render() =~
-               "2 rows: supplier values skipped (no supplier)."
+               "Rows whose supplier values were skipped (no supplier): 2"
     end
 
     test "the size and supplier-row targets can be picked for a column",

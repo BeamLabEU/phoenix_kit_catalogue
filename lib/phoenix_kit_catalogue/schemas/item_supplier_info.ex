@@ -84,10 +84,14 @@ defmodule PhoenixKitCatalogue.Schemas.ItemSupplierInfo do
     |> validate_required(@required_fields)
     |> validate_inclusion(:supplier_source, @sources)
     |> validate_currency()
+    |> validate_length(:supplier_sku, max: 100)
     |> validate_number(:unit_cost, greater_than_or_equal_to: 0)
+    |> Item.validate_column_digits(:unit_cost)
     |> validate_number(:min_order_qty, greater_than_or_equal_to: 0)
+    |> Item.validate_column_digits(:min_order_qty)
     |> validate_inclusion(:cost_unit, Item.allowed_units())
     |> validate_number(:pack_size, greater_than: 0)
+    |> Item.validate_column_digits(:pack_size)
     |> check_constraint(:pack_size,
       name: :phoenix_kit_cat_item_supplier_info_pack_size_check,
       message: "must be greater than 0"

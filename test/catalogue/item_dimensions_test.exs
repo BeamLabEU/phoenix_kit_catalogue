@@ -112,6 +112,31 @@ defmodule PhoenixKitCatalogue.Catalogue.ItemDimensionsTest do
       end
     end
 
+    test "a value the column cannot hold is a changeset error, never a raise or a rounding",
+         %{catalogue: c} do
+      for field <- [:length_mm, :width_mm, :thickness_mm] do
+        assert {:error, cs} = plywood(c, %{field => "10000000"})
+        assert %{^field => ["must be less than 10000000"]} = errors_on(cs)
+
+        assert {:error, cs} = plywood(c, %{field => "18.0004"})
+        assert %{^field => ["has more than 3 decimal places"]} = errors_on(cs)
+
+        # Positive, but Postgres would round it to 0.
+        assert {:error, cs} = plywood(c, %{field => "0.0004"})
+        assert %{^field => ["has more than 3 decimal places"]} = errors_on(cs)
+      end
+
+      assert {:error, cs} = plywood(c, %{pack_size: "10000000000"})
+      assert %{pack_size: ["must be less than 10000000000"]} = errors_on(cs)
+
+      assert {:error, cs} = plywood(c, %{pack_size: "1.00001"})
+      assert %{pack_size: ["has more than 4 decimal places"]} = errors_on(cs)
+
+      # The largest values the columns keep are written as given.
+      assert {:ok, item} = plywood(c, %{length_mm: "9999999.999", pack_size: "9999999999.9999"})
+      assert same?(Catalogue.get_item(item.uuid).length_mm, "9999999.999")
+    end
+
     test "the area and volume cannot be set from attrs", %{catalogue: c} do
       assert {:ok, item} = plywood(c, %{area_m2: 99, volume_m3: 99})
       assert same?(item.area_m2, "3.125")
@@ -300,6 +325,17 @@ defmodule PhoenixKitCatalogue.Catalogue.ItemDimensionsTest do
 
       assert {:error, changeset} = supplier_info(item, %{pack_size: 0})
       assert %{pack_size: ["must be greater than 0"]} = errors_on(changeset)
+
+      assert {:error, changeset} = supplier_info(item, %{pack_size: "99999999999"})
+      assert %{pack_size: ["must be less than 10000000000"]} = errors_on(changeset)
+
+      assert {:error, changeset} = supplier_info(item, %{unit_cost: "123456789012"})
+      assert %{unit_cost: ["must be less than 10000000000"]} = errors_on(changeset)
+
+      assert {:error, changeset} =
+               supplier_info(item, %{supplier_sku: String.duplicate("x", 101)})
+
+      assert %{supplier_sku: [_]} = errors_on(changeset)
     end
 
     test "a price revision keeps the cost unit and the pack size", %{catalogue: c} do
