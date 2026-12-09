@@ -6,13 +6,16 @@ defmodule PhoenixKitCatalogue.Web.DropZoneHighlightTest do
   """
   use ExUnit.Case, async: true
 
+  # Documentation, HEEx comments and Elixir comment lines are prose, not markup.
+  @doc_heredoc ~r/@(?:moduledoc|doc|typedoc)\s+(?:~[sS])?"""\n.*?\n\s*"""/s
+
   @border "[&.phx-drop-target-active]:border-primary"
   @bg "[&.phx-drop-target-active]:bg-primary/10"
 
   test "every phx-drop-target element styles the active drag state" do
     zones =
       for file <- Path.wildcard("lib/**/*.{ex,heex}"),
-          src = File.read!(file),
+          src = file |> File.read!() |> markup_source(),
           [{idx, _}] <- Regex.scan(~r/phx-drop-target=/, src, return: :index),
           do: {file, tag_around(src, idx)}
 
@@ -22,6 +25,13 @@ defmodule PhoenixKitCatalogue.Web.DropZoneHighlightTest do
       assert tag =~ @border, "#{file}: drop zone lacks #{@border}\n#{tag}"
       assert tag =~ @bg, "#{file}: drop zone lacks #{@bg}\n#{tag}"
     end
+  end
+
+  defp markup_source(source) do
+    source
+    |> then(&Regex.replace(@doc_heredoc, &1, ""))
+    |> then(&Regex.replace(~r/<%!--.*?--%>/s, &1, ""))
+    |> then(&Regex.replace(~r/^[ \t]*#[^\n]*$/m, &1, ""))
   end
 
   # The opening tag containing the attribute at `idx`: from the last `<`
