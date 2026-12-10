@@ -77,6 +77,9 @@ active style shows. Core's zones have the same pair. Left as is.
 
 ## Recommendation
 
-Merge #162. The follow-up it mentions (using core's upload manager for these
+Merge #162. **Done 2026-12-10:** merged into main at head `e74c4527`, with
+`mix test` (4,549 tests, 0 failures) and `mix precommit` passing on the merge.
+
+The follow-up it mentions (using core's upload manager for these
 zones) is a separate decision. It would also bring core's drop handling, not
 just its look.
