@@ -9,4 +9,4 @@ LiveView's `phx-drop-target-active` class on the module's two drop zones:
 They use the classes core's own zones took in core commit 838a4ab4a. A lint
 test requires the styling on every `phx-drop-target` in `lib/`.
 
-See [Claude review](CLAUDE_REVIEW.md).
+See the [Claude review](CLAUDE_REVIEW.md), [Codex review](CODEX_REVIEW.md) and [follow-up fixes](FOLLOW_UP.md).

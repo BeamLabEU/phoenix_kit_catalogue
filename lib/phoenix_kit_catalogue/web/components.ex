@@ -300,7 +300,7 @@ defmodule PhoenixKitCatalogue.Web.Components do
 
         <label
           for={@uploads.attachment_files.ref}
-          class="flex flex-col items-center justify-center gap-2 py-6 border-2 border-dashed border-base-300 rounded-md bg-base-200/20 hover:bg-base-200/40 transition-colors cursor-pointer [&.phx-drop-target-active]:border-primary [&.phx-drop-target-active]:bg-primary/10"
+          class="flex flex-col items-center justify-center gap-2 py-6 border-2 border-dashed border-base-300 rounded-md bg-base-200/20 hover:bg-base-200/40 transition-colors cursor-pointer focus-within:ring-2 focus-within:ring-primary [&.phx-drop-target-active]:border-primary [&.phx-drop-target-active]:bg-primary/10"
           phx-drop-target={@uploads.attachment_files.ref}
         >
           <.icon name="hero-cloud-arrow-up" class="w-8 h-8 text-base-content/40" />
@@ -310,7 +310,7 @@ defmodule PhoenixKitCatalogue.Web.Components do
             </span>
             <span>{Gettext.gettext(PhoenixKitCatalogue.Gettext, " or drag & drop")}</span>
           </div>
-          <.live_file_input upload={@uploads.attachment_files} class="hidden" />
+          <.live_file_input upload={@uploads.attachment_files} class="sr-only" />
         </label>
 
         <div :if={@uploads.attachment_files.entries != []} class="flex flex-col gap-2">

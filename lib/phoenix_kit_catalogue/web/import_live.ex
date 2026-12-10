@@ -2029,25 +2029,22 @@ defmodule PhoenixKitCatalogue.Web.ImportLive do
             <.label class="block">
               {Gettext.gettext(PhoenixKitCatalogue.Gettext, "File")}
             </.label>
-            <div
-              class="border-2 border-dashed border-base-300 rounded-lg p-8 text-center transition-colors cursor-pointer hover:border-primary hover:bg-primary/5 [&.phx-drop-target-active]:border-primary [&.phx-drop-target-active]:bg-primary/10"
+            <label
+              for={@uploads.import_file.ref}
+              class="flex flex-col items-center gap-2 border-2 border-dashed border-base-300 rounded-lg p-8 text-center transition-colors cursor-pointer hover:border-primary hover:bg-primary/5 focus-within:ring-2 focus-within:ring-primary [&.phx-drop-target-active]:border-primary [&.phx-drop-target-active]:bg-primary/10"
               phx-drop-target={@uploads.import_file.ref}
             >
-              <label for={@uploads.import_file.ref} class="cursor-pointer block">
-                <div class="flex flex-col items-center gap-2">
-                  <.icon name="hero-cloud-arrow-up" class="w-8 h-8 text-primary" />
-                  <div>
-                    <p class="font-semibold text-base-content">
-                      {Gettext.gettext(PhoenixKitCatalogue.Gettext, "Drag file here or click to browse")}
-                    </p>
-                    <p class="text-xs text-base-content/50 mt-1">
-                      {Gettext.gettext(PhoenixKitCatalogue.Gettext, "Supports .xlsx, .csv, .txt, .json files (max 10MB)")}
-                    </p>
-                  </div>
-                </div>
-              </label>
-              <.live_file_input upload={@uploads.import_file} class="hidden" />
-            </div>
+              <.icon name="hero-cloud-arrow-up" class="w-8 h-8 text-primary" />
+              <span>
+                <span class="block font-semibold text-base-content">
+                  {Gettext.gettext(PhoenixKitCatalogue.Gettext, "Drag file here or click to browse")}
+                </span>
+                <span class="block text-xs text-base-content/50 mt-1">
+                  {Gettext.gettext(PhoenixKitCatalogue.Gettext, "Supports .xlsx, .csv, .txt, .json files (max 10MB)")}
+                </span>
+              </span>
+              <.live_file_input upload={@uploads.import_file} class="sr-only" />
+            </label>
 
             <%!-- Selected file with progress --%>
             <div :for={entry <- @uploads.import_file.entries} class="flex items-center gap-3 p-3 mt-3 border border-base-300 rounded-lg">

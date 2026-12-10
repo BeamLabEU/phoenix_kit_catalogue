@@ -20,6 +20,21 @@ defmodule PhoenixKitCatalogue.Web.ImportLiveTest do
       assert html =~ "Upload"
     end
 
+    test "the import drop zone opens the same file input it accepts drops for", %{conn: conn} do
+      {:ok, _view, html} = live(conn, @import_url)
+      doc = LazyHTML.from_fragment(html)
+
+      [input_id] =
+        doc
+        |> LazyHTML.query("input.sr-only[type=file][name=import_file]")
+        |> LazyHTML.attribute("id")
+
+      zone = LazyHTML.query(doc, "label[phx-drop-target]")
+
+      assert LazyHTML.attribute(zone, "for") == [input_id]
+      assert LazyHTML.attribute(zone, "phx-drop-target") == [input_id]
+    end
+
     test "shows the catalogue dropdown", %{conn: conn} do
       fixture_catalogue(%{name: "Pickable"})
 
