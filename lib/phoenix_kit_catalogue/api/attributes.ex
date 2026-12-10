@@ -141,7 +141,7 @@ defmodule PhoenixKitCatalogue.API.Attributes do
   @spec selection(Ecto.UUID.t(), Ecto.UUID.t()) :: [String.t()]
   def selection(item_uuid, set_uuid), do: item_uuid |> selections() |> Map.get(set_uuid, [])
 
-  @doc "Attaches each set (a no-op when attached) and stores the selection. `opts` carry `:actor_uuid`, `:mode` and `:log_metadata` (the activity entries then say `via: api` and which tool)."
+  @doc "Attaches each set (a no-op when attached) and stores the selection. `opts` carry `:actor_uuid`, `:mode` and `:log_metadata` (the activity entries then say how the call came in — `via` — and which tool)."
   @spec apply_to_item(Ecto.UUID.t(), [map()], keyword()) :: :ok | {:error, term()}
   def apply_to_item(item_uuid, entries, opts) do
     Enum.reduce_while(entries, :ok, fn %{"set_id" => set_id, "values" => values}, :ok ->

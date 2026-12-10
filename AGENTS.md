@@ -603,7 +603,8 @@ Pointers, not docs — the moduledocs are the contract.
   after core has checked the key, its scope, its owner's `catalogue` permission
   and the input schema.
   Rules: write only through the `Catalogue` facade, with `API.Common.write_opts/3`
-  (key owner as actor, `mode: "auto"`, `via: "api"` metadata); never accept
+  (key owner as actor, `mode: "auto"`, `via` metadata: core's `ctx.via` for a
+  live session — `"session"`, `"agent"`, … — else `"api"`); never accept
   `base_price`, markup, discount or raw `data` (the conformance test walks every
   schema); write `data` only through `:data_owned_paths`; answer a batch per row
   and never stop at a bad one; support `ctx.dry_run?` with a preview and a

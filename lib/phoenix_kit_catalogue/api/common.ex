@@ -33,8 +33,9 @@ defmodule PhoenixKitCatalogue.API.Common do
     Keyword.merge([actor_uuid: actor.user_uuid, mode: "auto", log_metadata: meta], extra)
   end
 
-  # core says how a write came in (`ctx.via`: "agent" for an assistant write a
-  # person confirmed); a key has none, and an older core sends none: "api".
+  # core's `ctx.via` says what asked on behalf of a live session ("session" by
+  # default, "telegram" for a linked chat, or the caller's own, e.g. "agent");
+  # a key, a public caller and an approved operation have none: "api".
   defp via(ctx) do
     case Map.get(ctx, :via) do
       via when is_binary(via) and via != "" -> via

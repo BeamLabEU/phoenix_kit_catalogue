@@ -41,7 +41,7 @@ A category is created `active` and listed on the public shop at once; `catalogue
 - The dry run of each row says how much goes with it: `subcategories` and `items` (live items in the subtree). The counts cover the whole subtree the write walks, trashed categories included (a live category restored on its own below a trashed one is taken too), and only the live rows that go. The fingerprint holds which subcategories and items they are, not only how many, so a confirmation code is refused (`reason: changed`) when one was added, removed or replaced in the subtree after the preview.
 - A category listed together with its own descendant takes it, whatever the order of the request: the writes run ancestors first (like `bulk_trash_categories/3`), so the descendant is stamped as taken by the ancestor. The descendant's row answers `unchanged` (in the preview too); the answers stay in request order.
 - A reference to a category already in the trash answers `unchanged` (by `external_id` only while at most one trashed category carries it); one that names nothing in this catalogue is `not_found`. References are `{id}` or `{external_id}` (no sku). Rows are independent and nothing is hard-deleted.
-- `Catalogue.trash_category_outcome/2` tells whether this call trashed anything (`:trashed`) or found the category in the trash already (`:already_trashed`), so a concurrent trash is answered `unchanged`, not `removed`; `trash_category/2` is it without the tag. Both take `:log_metadata`, so the `category.trashed` entry carries `via: "api"`. The tool announces the batch once (`Catalogue.broadcast_categories_trashed/1`) after the last row.
+- `Catalogue.trash_category_outcome/2` tells whether this call trashed anything (`:trashed`) or found the category in the trash already (`:already_trashed`), so a concurrent trash is answered `unchanged`, not `removed`; `trash_category/2` is it without the tag. Both take `:log_metadata`, so the `category.trashed` entry carries the call's `via`. The tool announces the batch once (`Catalogue.broadcast_categories_trashed/1`) after the last row.
 - A trashed category frees its `external_id` (V5 indexes cover live rows only): `upsert_categories` can create a new category under it, and restoring the old one is then refused with `external_id_taken`.
 
 ## What the tools never touch
@@ -65,7 +65,7 @@ All are options of the ordinary context functions and are useful without the API
 
 ## The log
 
-Every API write is logged by the context, with the key owner as actor, `mode: "auto"` and metadata `via: "api"`, `key_prefix`, `request_id`, `tool` (and `approved_by_uuid` for an approved operation). The diff has the usual shape `changes: %{field => %{from, to}}`. Entries follow the install's Activity retention (90 days by default).
+Every API write is logged by the context, with the key owner as actor, `mode: "auto"` and metadata `via` (core's `ctx.via` for a call on behalf of a live session — `"session"` by default, `"telegram"`, or the caller's own such as `"agent"` — and `"api"` for a key or an approved operation), `key_prefix` (`nil` without a key), `request_id`, `tool` (and `approved_by_uuid` for an approved operation). The diff has the usual shape `changes: %{field => %{from, to}}`. Entries follow the install's Activity retention (90 days by default).
 
 ## Adding a tool
 

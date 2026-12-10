@@ -70,6 +70,28 @@ defmodule PhoenixKitCatalogue.API.CreateProductsTest do
     assert log.metadata["key_prefix"] == "abcd1234"
   end
 
+  test "a write on behalf of a live session logs the session's via, not api",
+       %{catalogue: catalogue} do
+    actor = %PhoenixKit.API.Actor{
+      kind: :user,
+      user_uuid: ApiCase.user_uuid(),
+      scopes: ApiCase.all_scopes()
+    }
+
+    assert {:ok, %{"results" => [%{"action" => "created", "id" => id}]}} =
+             create(catalogue, [%{"sku" => "AG-1", "name" => "Agent panel"}], %{
+               actor: actor,
+               via: "agent"
+             })
+
+    log =
+      assert_activity_logged("item.created", resource_uuid: id, actor_uuid: ApiCase.user_uuid())
+
+    assert log.metadata["via"] == "agent"
+    assert log.metadata["tool"] == "catalogue.create_products"
+    assert log.metadata["key_prefix"] == nil
+  end
+
   test "every created item is a shop draft, with or without an external_id", %{
     catalogue: catalogue
   } do
