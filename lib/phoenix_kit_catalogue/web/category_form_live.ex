@@ -142,13 +142,8 @@ defmodule PhoenixKitCatalogue.Web.CategoryFormLive do
 
     {:ok,
      socket
+     |> assign_header(action, category, parent_pick, parent_catalogue)
      |> assign(
-       page_title:
-         if(action == :new,
-           do: Gettext.gettext(PhoenixKitCatalogue.Gettext, "New category"),
-           else: Gettext.gettext(PhoenixKitCatalogue.Gettext, "Edit")
-         ),
-       page_crumbs: header_crumbs(action, category, parent_pick, parent_catalogue, loc(socket)),
        action: action,
        category: category,
        catalogue_uuid: catalogue_uuid,
@@ -259,11 +254,23 @@ defmodule PhoenixKitCatalogue.Web.CategoryFormLive do
   # which `offered_parent/3` may have sent back to the top level. Edit: the
   # same chain down to the category itself, which links to its own level
   # page.
-  defp header_crumbs(:new, _category, parent_pick, catalogue, locale),
-    do: HeaderTrail.place_crumbs(catalogue, PlaceTree.uuid(parent_pick), locale)
+  defp assign_header(socket, :new, _category, parent_pick, catalogue) do
+    assign(socket,
+      page_title: Gettext.gettext(PhoenixKitCatalogue.Gettext, "New category"),
+      page_crumbs: HeaderTrail.place_crumbs(catalogue, PlaceTree.uuid(parent_pick), loc(socket))
+    )
+  end
 
-  defp header_crumbs(:edit, %Category{} = category, _parent_pick, catalogue, locale),
-    do: HeaderTrail.place_crumbs(catalogue, category, locale)
+  # The crumbs stop at the category's parent; the category is the name the
+  # bar ends in, linking to its level page.
+  defp assign_header(socket, :edit, %Category{} = category, _parent_pick, catalogue) do
+    HeaderTrail.assign_edit(
+      socket,
+      Catalogue.localize_one(category, loc(socket)).name,
+      HeaderTrail.place_crumbs(catalogue, category.parent_uuid, loc(socket)),
+      Paths.category_browse(category.catalogue_uuid, category.uuid)
+    )
+  end
 
   # Where this category can move: any live catalogue of its kind, at its
   # top level or under a category — never into its own subtree.
@@ -795,7 +802,7 @@ defmodule PhoenixKitCatalogue.Web.CategoryFormLive do
 
     socket
     |> assign(:category, category)
-    |> assign(:page_crumbs, header_crumbs(:edit, category, nil, catalogue, loc(socket)))
+    |> assign_header(:edit, category, nil, catalogue)
     |> assign(:move_tree, move_tree(category, catalogue, loc(socket)))
     |> Attachments.after_save(category)
     |> assign_changeset(Catalogue.change_category(category))
@@ -831,6 +838,8 @@ defmodule PhoenixKitCatalogue.Web.CategoryFormLive do
       page_section={gettext("Catalogues")}
       page_section_path={Paths.index()}
       page_crumbs={@page_crumbs}
+      page_heading={assigns[:page_heading]}
+      page_heading_path={assigns[:page_heading_path]}
       page_subtitle={if @action == :new, do: Gettext.gettext(PhoenixKitCatalogue.Gettext, "Add a new category to organize items within this catalogue."), else: Gettext.gettext(PhoenixKitCatalogue.Gettext, "Update category details and ordering.")}
       current_path={assigns[:url_path] || Paths.catalogue_detail(@catalogue_uuid)}
       current_locale={assigns[:current_locale]}

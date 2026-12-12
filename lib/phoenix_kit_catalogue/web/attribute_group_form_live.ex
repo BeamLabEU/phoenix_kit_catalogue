@@ -119,13 +119,8 @@ defmodule PhoenixKitCatalogue.Web.AttributeGroupFormLive do
     else
       {:ok,
        socket
+       |> assign_header(action, group)
        |> assign(
-         page_title:
-           if(action == :new,
-             do: Gettext.gettext(PhoenixKitCatalogue.Gettext, "New attribute group"),
-             else: Gettext.gettext(PhoenixKitCatalogue.Gettext, "Edit")
-           ),
-         page_crumbs: header_crumbs(action, group),
          action: action,
          group: group,
          confirm_delete_attribute: nil,
@@ -651,7 +646,7 @@ defmodule PhoenixKitCatalogue.Web.AttributeGroupFormLive do
     socket =
       socket
       |> assign(:group, group)
-      |> assign(:page_crumbs, header_crumbs(:edit, group))
+      |> assign_header(:edit, group)
 
     if opts[:rebuild_changeset] do
       assign_changeset(socket, Catalogue.change_attribute_group(group))
@@ -739,7 +734,9 @@ defmodule PhoenixKitCatalogue.Web.AttributeGroupFormLive do
 
   # The header's trail: the Attributes list, then — when editing — the
   # group itself, as text: the list is its only other page.
-  defp header_crumbs(action, group) do
+  # Both pages sit under the Attributes list. A group has no page besides
+  # this form, so its name is text in the bar.
+  defp assign_header(socket, action, group) do
     list = [
       %{
         label: Gettext.gettext(PhoenixKitCatalogue.Gettext, "Attributes"),
@@ -747,7 +744,15 @@ defmodule PhoenixKitCatalogue.Web.AttributeGroupFormLive do
       }
     ]
 
-    if action == :edit, do: list ++ HeaderTrail.record_crumb(group.name), else: list
+    if action == :edit do
+      name = Catalogue.localize_one(group, socket.assigns[:current_locale]).name
+      HeaderTrail.assign_edit(socket, name, list)
+    else
+      assign(socket,
+        page_title: Gettext.gettext(PhoenixKitCatalogue.Gettext, "New attribute group"),
+        page_crumbs: list
+      )
+    end
   end
 
   @impl true
@@ -768,6 +773,8 @@ defmodule PhoenixKitCatalogue.Web.AttributeGroupFormLive do
       page_section={Gettext.gettext(PhoenixKitCatalogue.Gettext, "Catalogues")}
       page_section_path={Paths.index()}
       page_crumbs={@page_crumbs}
+      page_heading={assigns[:page_heading]}
+      page_heading_path={assigns[:page_heading_path]}
       page_subtitle={if @action == :new, do: Gettext.gettext(PhoenixKitCatalogue.Gettext, "Define a reusable set of options — colors, trims, surfaces — that items can inherit."), else: Gettext.gettext(PhoenixKitCatalogue.Gettext, "Manage this group's attributes, values, and translations.")}
       current_path={assigns[:url_path] || Paths.attribute_groups()}
       current_locale={assigns[:current_locale]}

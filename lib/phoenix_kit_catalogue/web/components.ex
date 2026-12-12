@@ -1116,12 +1116,12 @@ defmodule PhoenixKitCatalogue.Web.Components do
   def name_cell_class, do: "text-base font-medium"
 
   @doc """
-  The band as a DYNAMIC attribute for `table_default`.
+  The band as a dynamic attribute for `table_default`
+  (`{card_media_frame()}`), so every card grid holds its media to the same
+  height from this one place.
 
-  `card_media_class` only exists in core after this module's released pin,
-  and a literal attribute would fail the compile gate until that lands. An
-  older core ignores the extra assign and renders the media unframed —
-  the picture is still there, it just isn't held to a fixed height yet.
+  It began as a way to pass `card_media_class` before core declared it;
+  every core the pin admits has the attribute now.
   """
   @spec card_media_frame() :: %{card_media_class: String.t()}
   def card_media_frame, do: %{card_media_class: card_media_band()}
@@ -1440,11 +1440,10 @@ defmodule PhoenixKitCatalogue.Web.Components do
   end
 
   @doc """
-  `fit` for `table_default`, as a DYNAMIC attribute — the same reason as
-  `card_media_frame/0`: the attribute arrives in core after this module's
-  pin, and an older core ignores the extra assign (the table then scrolls
-  sideways as it always did). `fit_pack: false` because these tables size
-  their own columns (`column_fit_class/1`), prose columns included.
+  `fit` for `table_default`, as a dynamic attribute (`{table_fit()}`), so
+  every list table asks core for the same column fitting from this one
+  place. `fit_pack: false` because these tables size their own columns
+  (`column_fit_class/1`), prose columns included.
   """
   @spec table_fit() :: %{fit: true, fit_pack: false}
   def table_fit, do: %{fit: true, fit_pack: false}

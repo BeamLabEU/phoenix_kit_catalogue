@@ -2,8 +2,9 @@ defmodule PhoenixKitCatalogue.Web.HeaderTrailTest do
   @moduledoc """
   The admin header's trail on every page under the module: the section
   is `Catalogues`, the crumbs are every level between, the title is the
-  page. An edit page shows the trail of the level page it was opened
-  from, plus the record — the trail never loses a level.
+  page. An edit page shows the trail of the level page it was opened from
+  and ends in the record's name; "Edit <name>" is its browser tab's title,
+  read out in place of the name. The trail never loses a level.
   """
   use PhoenixKitCatalogue.LiveCase
 
@@ -24,15 +25,51 @@ defmodule PhoenixKitCatalogue.Web.HeaderTrailTest do
   defp browse_link(catalogue, category),
     do: ~s(href="#{@base}/#{catalogue.uuid}?category=#{category.uuid}")
 
-  defp title(label),
-    do: ~s(<span class="font-semibold text-base-content truncate min-w-0">#{label}</span>)
+  # The bar's last element is `#pk-header-title`, whatever classes core gives
+  # it and in whatever order it writes the attributes. A page titled by
+  # itself renders one plain span.
+  defp title(label) do
+    ~r{<span\s(?=[^>]*id="pk-header-title")(?![^>]*aria-hidden)[^>]*>#{label}</span>}
+  end
+
+  # An edit page whose record has a page of its own: the name is one link
+  # there, named "Edit <name>" for a screen reader.
+  defp heading_link(name, path) do
+    ~r{<a\s(?=[^>]*id="pk-header-title")(?=[^>]*href="#{Regex.escape(path)}")(?=[^>]*aria-label="Edit #{name}")[^>]*>#{name}</a>}
+  end
+
+  # An edit page whose record has no other page: the name is text, hidden
+  # from a screen reader, which hears "Edit <name>" in its place.
+  defp heading_text(name) do
+    ~r{<span\s(?=[^>]*id="pk-header-title")(?=[^>]*aria-hidden="true")[^>]*>#{name}</span>\s*<span class="sr-only">Edit #{name}</span>}
+  end
+
+  # The browser tab: the `<title>` core's layout writes from `page_title`.
+  defp tab_title(html) do
+    [_, title] = Regex.run(~r{<title data-default="[^"]*">\s*(.*?)\s*</title>}s, html)
+    title
+  end
+
+  defp position(html, %Regex{} = needle) do
+    case Regex.run(needle, html, return: :index) do
+      [{pos, _len} | _] -> pos
+      nil -> :nomatch
+    end
+  end
+
+  defp position(html, needle) when is_binary(needle) do
+    case :binary.match(html, needle) do
+      {pos, _len} -> pos
+      :nomatch -> :nomatch
+    end
+  end
 
   defp assert_in_order(html, needles) do
     positions =
       Enum.map(needles, fn needle ->
-        pos = :binary.match(html, needle)
+        pos = position(html, needle)
         assert pos != :nomatch, "expected #{inspect(needle)} in the header"
-        elem(pos, 0)
+        pos
       end)
 
     assert positions == Enum.sort(positions),
@@ -73,16 +110,45 @@ defmodule PhoenixKitCatalogue.Web.HeaderTrailTest do
       other = fixture_catalogue(%{name: "Elsewhere HT"})
       assert [%{label: "Elsewhere HT"}] = HeaderTrail.place_crumbs(other, child, nil)
     end
+  end
 
-    test "a record crumb is text, and a blank name adds nothing" do
-      assert HeaderTrail.record_crumb("Hinge 90") == [%{label: "Hinge 90"}]
-      assert HeaderTrail.record_crumb("") == []
-      assert HeaderTrail.record_crumb(nil) == []
+  describe "HeaderTrail.assign_edit/4" do
+    defp edit_assigns(name, crumbs, path) do
+      %Phoenix.LiveView.Socket{}
+      |> HeaderTrail.assign_edit(name, crumbs, path)
+      |> Map.fetch!(:assigns)
+    end
+
+    test "the tab says Edit <name>, the bar the name, linked to the record's page" do
+      crumbs = [%{label: "Kitchen", path: "/k"}]
+
+      assert %{
+               page_title: "Edit Hinge 90",
+               page_heading: "Hinge 90",
+               page_heading_path: "/k/hinge",
+               page_crumbs: ^crumbs
+             } = edit_assigns("  Hinge 90 ", crumbs, "/k/hinge")
+    end
+
+    test "a blank name is Untitled in both, never an empty Edit" do
+      for blank <- [nil, "", "   "] do
+        assert %{page_title: "Edit Untitled", page_heading: "Untitled", page_heading_path: nil} =
+                 edit_assigns(blank, [], nil)
+      end
+    end
+
+    test "the titles follow the admin's language" do
+      previous = Gettext.get_locale(PhoenixKitCatalogue.Gettext)
+      on_exit(fn -> Gettext.put_locale(PhoenixKitCatalogue.Gettext, previous) end)
+      Gettext.put_locale(PhoenixKitCatalogue.Gettext, "et")
+
+      assert %{page_title: "Muuda: Hing", page_heading: "Hing"} = edit_assigns("Hing", [], nil)
+      assert %{page_title: "Muuda: Nimetu", page_heading: "Nimetu"} = edit_assigns(nil, [], nil)
     end
   end
 
   describe "item form" do
-    test "edit: Catalogues / catalogue / category chain / item, titled Edit", %{conn: conn} do
+    test "edit: Catalogues / catalogue / category chain / the item's name", %{conn: conn} do
       {catalogue, parent, child} = nested_place()
 
       item =
@@ -100,11 +166,31 @@ defmodule PhoenixKitCatalogue.Web.HeaderTrailTest do
         detail_link(catalogue),
         browse_link(catalogue, parent),
         browse_link(catalogue, child),
-        "Hinge 90 HT",
-        title("Edit")
+        heading_text("Hinge 90 HT")
       ])
 
-      refute bar =~ "Edit Hinge 90 HT"
+      # The name is there once: the old record crumb before an "Edit" title
+      # is gone. An item has no page besides this form, so it is not a link.
+      assert length(String.split(bar, ">Hinge 90 HT<")) == 2
+      refute bar =~ ~r{<a\s[^>]*id="pk-header-title"}
+      assert tab_title(html) == "Edit Hinge 90 HT"
+    end
+
+    test "edit: a stay-save that renames the item renames the bar and the tab", %{conn: conn} do
+      catalogue = fixture_catalogue(%{name: "Rename HT"})
+      item = fixture_item(%{name: "Before HT", catalogue_uuid: catalogue.uuid})
+
+      {:ok, view, _html} = live(conn, "#{@base}/items/#{item.uuid}/edit")
+
+      view
+      |> form("#item-form", %{"item" => %{"name" => "After HT"}})
+      |> render_submit(%{"save_action" => "stay"})
+
+      bar = view |> render() |> header()
+
+      assert position(bar, heading_text("After HT")) != :nomatch
+      refute bar =~ "Before HT"
+      assert page_title(view) =~ "Edit After HT"
     end
 
     test "new from a category: the chain down to that category, titled New item", %{conn: conn} do
@@ -136,7 +222,9 @@ defmodule PhoenixKitCatalogue.Web.HeaderTrailTest do
   end
 
   describe "category form" do
-    test "edit: the chain down to the category itself, which links to its level", %{conn: conn} do
+    test "edit: the chain down to the parent, then the category linking to its level", %{
+      conn: conn
+    } do
       {catalogue, parent, child} = nested_place()
 
       {:ok, _view, html} = live(conn, "#{@base}/categories/#{child.uuid}/edit")
@@ -146,11 +234,46 @@ defmodule PhoenixKitCatalogue.Web.HeaderTrailTest do
         section_link(),
         detail_link(catalogue),
         browse_link(catalogue, parent),
-        browse_link(catalogue, child),
-        title("Edit")
+        heading_link("Hinges HT", "#{@base}/#{catalogue.uuid}?category=#{child.uuid}")
       ])
 
-      refute bar =~ "Edit Hinges HT"
+      # The category is the title, not also a crumb before it.
+      assert length(String.split(bar, browse_link(catalogue, child))) == 2
+      assert tab_title(html) == "Edit Hinges HT"
+    end
+
+    test "edit at the top level: only the catalogue crumb before the name", %{conn: conn} do
+      {catalogue, parent, _child} = nested_place()
+
+      {:ok, _view, html} = live(conn, "#{@base}/categories/#{parent.uuid}/edit")
+      bar = header(html)
+
+      assert_in_order(bar, [
+        section_link(),
+        detail_link(catalogue),
+        heading_link("Doors HT", "#{@base}/#{catalogue.uuid}?category=#{parent.uuid}")
+      ])
+
+      refute bar =~ "Hinges HT"
+    end
+
+    test "edit: a stay-save that renames the category renames the bar and the tab", %{
+      conn: conn
+    } do
+      {catalogue, parent, _child} = nested_place()
+
+      {:ok, view, _html} = live(conn, "#{@base}/categories/#{parent.uuid}/edit")
+
+      view
+      |> form("#category-form", %{"category" => %{"name" => "Gates HT"}})
+      |> render_submit(%{"save_action" => "stay"})
+
+      bar = view |> render() |> header()
+      link = heading_link("Gates HT", "#{@base}/#{catalogue.uuid}?category=#{parent.uuid}")
+
+      assert position(bar, link) != :nomatch
+      refute bar =~ "Doors HT"
+      assert page_title(view) =~ "Edit Gates HT"
     end
 
     test "new under a parent: the chain down to the parent", %{conn: conn} do
@@ -190,14 +313,38 @@ defmodule PhoenixKitCatalogue.Web.HeaderTrailTest do
   end
 
   describe "catalogue form" do
-    test "edit: Catalogues / catalogue, titled Edit", %{conn: conn} do
+    test "edit: Catalogues / the catalogue's name, linking to its page", %{conn: conn} do
       catalogue = fixture_catalogue(%{name: "Edit me HT"})
 
       {:ok, _view, html} = live(conn, "#{@base}/#{catalogue.uuid}/edit")
       bar = header(html)
 
-      assert_in_order(bar, [section_link(), detail_link(catalogue), title("Edit")])
-      refute bar =~ "Edit Edit me HT"
+      assert_in_order(bar, [
+        section_link(),
+        heading_link("Edit me HT", "#{@base}/#{catalogue.uuid}")
+      ])
+
+      # The catalogue is the title, not also a crumb before it.
+      assert length(String.split(bar, detail_link(catalogue))) == 2
+      assert tab_title(html) == "Edit Edit me HT"
+    end
+
+    test "edit: a stay-save that renames the catalogue renames the bar and the tab", %{
+      conn: conn
+    } do
+      catalogue = fixture_catalogue(%{name: "Old name HT"})
+
+      {:ok, view, _html} = live(conn, "#{@base}/#{catalogue.uuid}/edit")
+
+      view
+      |> form("#catalogue-form", %{"catalogue" => %{"name" => "New name HT"}})
+      |> render_submit(%{"save_action" => "stay"})
+
+      bar = view |> render() |> header()
+
+      assert position(bar, heading_link("New name HT", "#{@base}/#{catalogue.uuid}")) != :nomatch
+      refute bar =~ "Old name HT"
+      assert page_title(view) =~ "Edit New name HT"
     end
 
     test "new: Catalogues / New catalogue, no crumbs", %{conn: conn} do
@@ -217,7 +364,7 @@ defmodule PhoenixKitCatalogue.Web.HeaderTrailTest do
       assert_in_order(bar, [section_link(), title("Attributes")])
     end
 
-    test "edit: Catalogues / Attributes / group (text), titled Edit", %{conn: conn} do
+    test "edit: Catalogues / Attributes / the group's name (text)", %{conn: conn} do
       {:ok, group} = Catalogue.create_attribute_group(%{name: "Idea doors HT"})
 
       {:ok, _view, html} = live(conn, "#{@base}/attributes/#{group.uuid}/edit")
@@ -226,12 +373,25 @@ defmodule PhoenixKitCatalogue.Web.HeaderTrailTest do
       assert_in_order(bar, [
         section_link(),
         ~s(href="#{@base}/attributes"),
-        "Idea doors HT",
-        title("Edit")
+        heading_text("Idea doors HT")
       ])
 
-      # The group has no page of its own: its crumb is text.
+      # The group has no page of its own: its name is text.
       refute bar =~ ~s(href="#{@base}/attributes/#{group.uuid})
+      assert tab_title(html) == "Edit Idea doors HT"
+    end
+
+    test "new: Catalogues / Attributes / New attribute group, no heading", %{conn: conn} do
+      {:ok, _view, html} = live(conn, "#{@base}/attributes/new")
+      bar = header(html)
+
+      assert_in_order(bar, [
+        section_link(),
+        ~s(href="#{@base}/attributes"),
+        title("New attribute group")
+      ])
+
+      refute bar =~ "sr-only"
     end
   end
 
@@ -240,7 +400,7 @@ defmodule PhoenixKitCatalogue.Web.HeaderTrailTest do
       {:ok, _view, html} = live(conn, @base)
       bar = header(html)
 
-      assert bar =~ title("Catalogues")
+      assert position(bar, title("Catalogues")) != :nomatch
       # No section crumb: the module name appears once, as the title.
       refute bar =~ ~r{text-base-content/60[^>]*>\s*Catalogues\s*</a>}
     end

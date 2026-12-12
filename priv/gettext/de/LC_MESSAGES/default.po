@@ -69,7 +69,7 @@ msgstr ""
 
 ## Page titles / form headings
 msgid "Edit %{name}"
-msgstr ""
+msgstr "%{name} bearbeiten"
 
 msgid "Create a new product catalogue to organize categories and items."
 msgstr ""
@@ -4087,3 +4087,10 @@ msgstr "Adresse"
 
 msgid "Other"
 msgstr "Sonstiges"
+
+## Edit-page header and the Settings overview (core 3.12.0 floor)
+msgid "Untitled"
+msgstr "Ohne Titel"
+
+msgid "Background AI translation, and how the lists and the item form behave"
+msgstr "KI-Übersetzung im Hintergrund sowie das Verhalten der Listen und des Artikelformulars"

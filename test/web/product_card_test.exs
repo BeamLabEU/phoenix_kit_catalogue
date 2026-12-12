@@ -82,9 +82,11 @@ defmodule PhoenixKitCatalogue.Web.Components.ProductCardTest do
     test "files continue the same swipe track after the photos" do
       html = render_card(%{files: files()})
 
-      # PDF slide: lazy inline viewer inside the carousel.
-      assert html =~ "<iframe"
-      assert html =~ ~s[loading="lazy"]
+      # PDF slide: the inline viewer inside the carousel. Core draws it as
+      # an <object> (iOS shows only the first page of a PDF in a frame),
+      # with the file tile inside for a browser that has no PDF viewer.
+      assert html =~ ~r{<object[^>]*type="application/pdf"[^>]*title="spec-sheet.pdf"}
+      refute html =~ "<iframe"
       # Non-PDF slide: a tile with the name and an Open action.
       assert html =~ "notes.txt"
       # The jump strip gets a tile per file too (extension label).

@@ -201,6 +201,14 @@ defmodule PhoenixKitCatalogue.GettextTest do
           {"Edit catalogue", "Редактировать каталог", "Muuda kataloogi"},
           {"Show the URL slug and SEO fields", "Показывать URL-слаг и SEO-поля",
            "Näita URL-slugi ja SEO välju"},
+          # The edit pages' header (core 3.12.0's `page_heading`): the tab's
+          # "Edit <name>" is asked for with its binding in the header test;
+          # this is the name of a record that has none.
+          {"Untitled", "Без названия", "Nimetu"},
+          # What the Settings overview says under "Catalogues".
+          {"Background AI translation, and how the lists and the item form behave",
+           "Фоновый ИИ-перевод и поведение списков и формы позиции",
+           "AI taustatõlge ning loendite ja toote vormi käitumine"},
           # The tree pickers that replaced every flat place list (boss via
           # Max, 2026-09-21).
           {"Destination:", "Куда:", "Sihtkoht:"},

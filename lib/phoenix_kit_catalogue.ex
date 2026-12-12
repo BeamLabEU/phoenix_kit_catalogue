@@ -699,7 +699,40 @@ defmodule PhoenixKitCatalogue do
         level: :admin,
         parent: :admin_settings,
         permission: @settings_permission,
-        live_view: {PhoenixKitCatalogue.Web.SettingsLive, :settings}
+        live_view: {PhoenixKitCatalogue.Web.SettingsLive, :settings},
+        # What the Settings overview (`/admin/settings`) says about the page
+        # and what its search finds. The page has no tabs of its own, so
+        # every group opens the page. The description, the group labels and
+        # the items are msgids of this module's catalogue, the groups and
+        # items being the ones the page itself shows
+        # (`test/web/settings_live_test.exs` holds the two together);
+        # `keywords` are matched, never shown and not translated.
+        metadata: %{
+          description: "Background AI translation, and how the lists and the item form behave",
+          keywords: "catalog catalogue products items",
+          search: [
+            %{
+              label: "Lists",
+              keywords: "context menu right click",
+              items: ["Right-click a row for its actions"]
+            },
+            %{
+              label: "Item form",
+              keywords: "seo slug url",
+              items: ["Show the URL slug and SEO fields"]
+            },
+            %{
+              label: "AI translation sweep",
+              keywords: "translate languages schedule interval",
+              items: [
+                "Run the sweep automatically",
+                "Minutes between runs",
+                "Most jobs queued at once",
+                "Languages to translate into"
+              ]
+            }
+          ]
+        }
       )
     ]
   end

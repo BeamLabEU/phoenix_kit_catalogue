@@ -1,15 +1,23 @@
 defmodule PhoenixKitCatalogue.Web.HeaderTrail do
   @moduledoc """
-  The crumbs a page under a catalogue hands core's admin header.
+  What a page under a catalogue hands core's admin header.
 
-  Core draws `Project · Admin Panel / page_section / crumbs… / page_title`;
-  a page only says where it is. Under this module the section is always
-  `Catalogues` (the admin tab, linking to the landing page), the crumbs are
-  every level between — the catalogue, then each category down to the one
-  the page is in, and for an edit page the record itself — and the title is
-  the page alone (`Edit`, `New item`). A form must show the trail the level
-  page it was opened from shows, plus the record; a trail that loses a
-  level is the header's one rule broken.
+  Core draws `Project · Admin Panel / page_section / crumbs… / title`; a
+  page only says where it is. Under this module the section is always
+  `Catalogues` (the admin tab, linking to the landing page) and the crumbs
+  are every level above the page: the catalogue, then each category down to
+  the one the page is in. A form must show the trail of the level page it
+  was opened from; a trail that loses a level is the header's one rule
+  broken.
+
+  A new-record page is titled by what it makes (`New item`). An edit page is
+  titled by its record (`assign_edit/4`): the bar ends in the record's name,
+  with no "Edit" word and no record crumb before it, and the browser tab
+  reads "Edit <name>", which is how an open editor is told from the page it
+  edits. The name links to the record's own page when it has one (a
+  catalogue's or a category's level page); an item and an attribute group
+  have none. That is core's `page_heading`, which the bar knows from 3.12.0,
+  this module's floor.
 
   `LevelSwitchers` builds the detail page's crumbs from what it has already
   loaded; this module reads the chain from the database for the pages that
@@ -38,10 +46,50 @@ defmodule PhoenixKitCatalogue.Web.HeaderTrail do
     ]
   end
 
-  @doc "The crumb for a record that has no page of its own: text, no link."
-  @spec record_crumb(String.t() | nil) :: [map()]
-  def record_crumb(name) when is_binary(name) and name != "", do: [%{label: name}]
-  def record_crumb(_name), do: []
+  @doc """
+  Assigns the header of the edit page of the record called `name`:
+  `page_title` ("Edit <name>", the browser tab), `page_heading` (the name,
+  what the bar shows), `page_heading_path` (`path`, the record's own page,
+  `nil` when it has none) and `page_crumbs` (`crumbs`, the levels above the
+  record).
+
+  A blank or `nil` name becomes "Untitled" in both titles, so the tab never
+  reads "Edit " with nothing after it.
+
+  Core's admin `on_mount` clears `page_heading` on every `handle_params/3`
+  after the first. The form pages have no patch, so they call this where the
+  record is loaded (`mount/3`) and again after a save, which may have
+  renamed or moved it; a page that patches calls it in `handle_params/3`.
+
+  The strings are this module's own: its catalogues cover languages core's
+  do not, so core's `PhoenixKitWeb.PageHeading.assign_edit/3` is not called.
+  """
+  @spec assign_edit(Phoenix.LiveView.Socket.t(), String.t() | nil, [map()], String.t() | nil) ::
+          Phoenix.LiveView.Socket.t()
+  def assign_edit(socket, name, crumbs, path \\ nil) do
+    name = display_name(name)
+
+    Phoenix.Component.assign(socket,
+      page_title: Gettext.gettext(PhoenixKitCatalogue.Gettext, "Edit %{name}", name: name),
+      page_heading: name,
+      page_heading_path: path,
+      page_crumbs: crumbs
+    )
+  end
+
+  @doc """
+  The name as the header shows it: trimmed, and "Untitled" when nothing is
+  left.
+  """
+  @spec display_name(String.t() | nil) :: String.t()
+  def display_name(name) when is_binary(name) do
+    case String.trim(name) do
+      "" -> Gettext.gettext(PhoenixKitCatalogue.Gettext, "Untitled")
+      trimmed -> trimmed
+    end
+  end
+
+  def display_name(_name), do: Gettext.gettext(PhoenixKitCatalogue.Gettext, "Untitled")
 
   defp category_crumbs(_catalogue_uuid, nil, _locale), do: []
 

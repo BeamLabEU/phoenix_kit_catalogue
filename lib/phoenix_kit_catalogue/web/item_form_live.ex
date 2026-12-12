@@ -293,13 +293,8 @@ defmodule PhoenixKitCatalogue.Web.ItemFormLive do
     kind = catalogue_kind(parent_catalogue)
 
     socket
+    |> assign_header(action, item, parent_catalogue)
     |> assign(
-      page_title:
-        if(action == :new,
-          do: Gettext.gettext(PhoenixKitCatalogue.Gettext, "New item"),
-          else: Gettext.gettext(PhoenixKitCatalogue.Gettext, "Edit")
-        ),
-      page_crumbs: header_crumbs(action, item, parent_catalogue, socket.assigns[:current_locale]),
       action: action,
       item: item,
       catalogue_uuid: catalogue_uuid,
@@ -628,9 +623,21 @@ defmodule PhoenixKitCatalogue.Web.ItemFormLive do
   # The header's trail: the catalogue and the category chain the item sits
   # in — what the level page it was opened from shows — plus, when editing,
   # the item itself (text: an item has no page but this form).
-  defp header_crumbs(action, item, parent_catalogue, locale) do
+  # The crumbs are the item's place: its catalogue and category chain. A new
+  # item is titled by what the page makes; an existing one by its name, which
+  # is text in the bar (an item has no page besides this form).
+  defp assign_header(socket, action, item, parent_catalogue) do
+    locale = socket.assigns[:current_locale]
     place = HeaderTrail.place_crumbs(parent_catalogue, item.category_uuid, locale)
-    if action == :edit, do: place ++ HeaderTrail.record_crumb(item.name), else: place
+
+    if action == :edit do
+      HeaderTrail.assign_edit(socket, Catalogue.localize_one(item, locale).name, place)
+    else
+      assign(socket,
+        page_title: Gettext.gettext(PhoenixKitCatalogue.Gettext, "New item"),
+        page_crumbs: place
+      )
+    end
   end
 
   defp catalogue_kind(%{kind: kind}) when is_binary(kind), do: kind
@@ -3239,15 +3246,7 @@ defmodule PhoenixKitCatalogue.Web.ItemFormLive do
 
     socket
     |> assign(:item, item)
-    |> assign(
-      :page_crumbs,
-      header_crumbs(
-        :edit,
-        item,
-        load_parent_catalogue(item.catalogue_uuid),
-        socket.assigns[:current_locale]
-      )
-    )
+    |> assign_header(:edit, item, load_parent_catalogue(item.catalogue_uuid))
     |> assign(:needs_primary_translation, false)
     # A saved slug is stored, no longer derived: it stops following the name.
     |> assign(:derived_slug, %{})
@@ -3515,6 +3514,8 @@ defmodule PhoenixKitCatalogue.Web.ItemFormLive do
       page_section={gettext("Catalogues")}
       page_section_path={Paths.index()}
       page_crumbs={@page_crumbs}
+      page_heading={assigns[:page_heading]}
+      page_heading_path={assigns[:page_heading_path]}
       page_subtitle={
         if @action == :new,
           do:

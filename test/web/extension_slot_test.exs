@@ -95,6 +95,16 @@ defmodule PhoenixKitCatalogue.Web.ExtensionSlotTest do
       refute has_element?(view, "#ext-fake-section")
 
       fixture_path = Path.expand("../fixtures/item_form_no_ext.html", __DIR__)
+
+      # The page includes core's admin chrome, so a core release that changes
+      # its markup changes this page. After reading the diff and finding only
+      # that, rewrite the fixture:
+      #
+      #     PKC_UPDATE_SNAPSHOT=1 mix test test/web/extension_slot_test.exs
+      if System.get_env("PKC_UPDATE_SNAPSHOT") == "1" do
+        File.write!(fixture_path, normalize(html))
+      end
+
       assert normalize(html) == normalize(File.read!(fixture_path))
     end
   end

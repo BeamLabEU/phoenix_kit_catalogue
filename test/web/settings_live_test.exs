@@ -6,8 +6,10 @@ defmodule PhoenixKitCatalogue.Web.SettingsLiveTest do
   """
   use PhoenixKitCatalogue.LiveCase
 
+  alias PhoenixKit.Dashboard.Tab
   alias PhoenixKit.Utils.Multilang
   alias PhoenixKitCatalogue.Web.Settings
+  alias PhoenixKitWeb.Live.Settings.Sections
 
   @path "/en/admin/settings/catalogues"
 
@@ -323,5 +325,62 @@ defmodule PhoenixKitCatalogue.Web.SettingsLiveTest do
     assert tab.path == "catalogues"
     assert tab.live_view == {PhoenixKitCatalogue.Web.SettingsLive, :settings}
     assert tab.permission == "catalogue.settings"
+  end
+
+  describe "the Settings overview's entry" do
+    # Core's `/admin/settings` lists the page and searches it by the tab's
+    # `metadata`, translated through the tab's gettext backend.
+    test "names groups and settings the page itself shows", %{conn: conn} do
+      [tab] = PhoenixKitCatalogue.settings_tabs()
+      {:ok, _view, html} = live(conn, @path)
+
+      assert %{search: [_ | _] = groups} = tab.metadata
+
+      for %{label: label, items: items} <- groups, shown <- [label | items] do
+        assert html =~ ">#{shown}<" or html =~ ~r/>\s*#{Regex.escape(shown)}\s*</,
+               "#{inspect(shown)} is in the settings tab's metadata but not on the page"
+      end
+    end
+
+    test "is described and found in the reader's language" do
+      [tab] = PhoenixKitCatalogue.settings_tabs()
+      %{description: description, search: groups} = tab.metadata
+
+      assert tab.gettext_backend == PhoenixKitCatalogue.Gettext
+
+      translated =
+        Gettext.with_locale(PhoenixKitCatalogue.Gettext, "et", fn ->
+          for msgid <- [description | Enum.flat_map(groups, &[&1.label | &1.items])] do
+            {msgid, Gettext.dgettext(PhoenixKitCatalogue.Gettext, "default", msgid)}
+          end
+        end)
+
+      for {msgid, text} <- translated do
+        assert text != msgid, "#{inspect(msgid)} has no Estonian translation"
+      end
+    end
+
+    test "core's overview lists it with the description and the groups" do
+      [tab] = PhoenixKitCatalogue.settings_tabs()
+      tab = Tab.resolve_path(tab, :settings)
+
+      assert [section] =
+               Sections.from_tabs([tab],
+                 module_tab_ids: [tab.id],
+                 module_descriptions: %{}
+               )
+
+      assert section.description ==
+               "Background AI translation, and how the lists and the item form behave"
+
+      assert Enum.map(section.groups, & &1.label) == [
+               "Lists",
+               "Item form",
+               "AI translation sweep"
+             ]
+
+      # No tabs on the page: every group opens the page itself.
+      assert Enum.all?(section.groups, &(&1.path == section.path))
+    end
   end
 end

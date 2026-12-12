@@ -98,13 +98,8 @@ defmodule PhoenixKitCatalogue.Web.CatalogueFormLive do
     else
       {:ok,
        socket
+       |> assign_header(action, catalogue)
        |> assign(
-         page_title:
-           if(action == :new,
-             do: Gettext.gettext(PhoenixKitCatalogue.Gettext, "New catalogue"),
-             else: Gettext.gettext(PhoenixKitCatalogue.Gettext, "Edit")
-           ),
-         page_crumbs: header_crumbs(action, catalogue, socket.assigns[:current_locale]),
          action: action,
          catalogue: catalogue,
          current_tab: :details,
@@ -355,17 +350,27 @@ defmodule PhoenixKitCatalogue.Web.CatalogueFormLive do
   defp refresh_after_edit(socket, catalogue) do
     socket
     |> assign(:catalogue, catalogue)
-    |> assign(:page_crumbs, header_crumbs(:edit, catalogue, socket.assigns[:current_locale]))
+    |> assign_header(:edit, catalogue)
     |> Attachments.after_save(catalogue)
     |> assign_changeset(Catalogue.change_catalogue(catalogue))
   end
 
   # The header's trail: nothing between the module and a new catalogue;
   # the catalogue itself, linking to its page, when editing one.
-  defp header_crumbs(:new, _catalogue, _locale), do: []
+  defp assign_header(socket, :new, _catalogue) do
+    assign(socket,
+      page_title: Gettext.gettext(PhoenixKitCatalogue.Gettext, "New catalogue"),
+      page_crumbs: []
+    )
+  end
 
-  defp header_crumbs(:edit, catalogue, locale),
-    do: HeaderTrail.place_crumbs(catalogue, nil, locale)
+  # The catalogue is the level right under the section, so there is no crumb
+  # between: the bar reads `Catalogues / <catalogue>`, the name linking to
+  # the catalogue's page.
+  defp assign_header(socket, :edit, catalogue) do
+    name = Catalogue.localize_one(catalogue, socket.assigns[:current_locale]).name
+    HeaderTrail.assign_edit(socket, name, [], Paths.catalogue_detail(catalogue.uuid))
+  end
 
   @impl true
   def render(assigns) do
@@ -385,6 +390,8 @@ defmodule PhoenixKitCatalogue.Web.CatalogueFormLive do
       page_section={Gettext.gettext(PhoenixKitCatalogue.Gettext, "Catalogues")}
       page_section_path={Paths.index()}
       page_crumbs={@page_crumbs}
+      page_heading={assigns[:page_heading]}
+      page_heading_path={assigns[:page_heading_path]}
       page_subtitle={if @action == :new, do: Gettext.gettext(PhoenixKitCatalogue.Gettext, "Create a new product catalogue to organize categories and items."), else: Gettext.gettext(PhoenixKitCatalogue.Gettext, "Update catalogue details and settings.")}
       current_path={assigns[:url_path] || Paths.index()}
       current_locale={assigns[:current_locale]}

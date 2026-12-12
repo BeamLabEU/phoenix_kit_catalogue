@@ -2,6 +2,7 @@ defmodule PhoenixKitCatalogueTest do
   use ExUnit.Case
 
   alias PhoenixKit.API.Tool
+  alias PhoenixKit.Dashboard.Tab
   alias PhoenixKitCatalogue.API
   alias PhoenixKitCatalogue.API.{Gate, Tools}
 
@@ -107,9 +108,10 @@ defmodule PhoenixKitCatalogueTest do
 
   describe "admin_tabs/0" do
     test "returns a list of Tab structs" do
-      tabs = PhoenixKitCatalogue.admin_tabs()
-      assert is_list(tabs)
-      assert tabs != []
+      # A match, not `tabs != []`: the compiler already knows the list is
+      # never empty and answers that comparison with a 1,200-line warning.
+      assert [%Tab{} | _] = tabs = PhoenixKitCatalogue.admin_tabs()
+      assert Enum.all?(tabs, &match?(%Tab{}, &1))
     end
 
     test "main tab has required fields" do
@@ -161,8 +163,6 @@ defmodule PhoenixKitCatalogueTest do
   # subtab now uses a regex that matches every catalogue-owned URL
   # except the sibling subtab paths.
   describe "Catalogues subtab path matching" do
-    alias PhoenixKit.Dashboard.Tab
-
     setup do
       tabs = PhoenixKitCatalogue.admin_tabs()
       list_tab = Enum.find(tabs, &(&1.id == :admin_catalogue_list))

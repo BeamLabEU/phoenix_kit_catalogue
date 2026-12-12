@@ -4101,3 +4101,10 @@ msgstr "Адреса"
 
 msgid "Other"
 msgstr "Інше"
+
+## Edit-page header and the Settings overview (core 3.12.0 floor)
+msgid "Untitled"
+msgstr "Без назви"
+
+msgid "Background AI translation, and how the lists and the item form behave"
+msgstr "Фоновий переклад ШІ та поведінка списків і форми позиції"

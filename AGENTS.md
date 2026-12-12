@@ -11,7 +11,7 @@ and import/export. Admin-only LiveView UI; no public routes of its own; the shop
 semantics live in module `@moduledoc`s and `dev_docs/` — this file holds
 conventions, contracts and non-obvious boundaries.
 
-- **Depends on:** `phoenix_kit` `>= 3.10.0 and < 4.0.0` (Hex, patch-precise
+- **Depends on:** `phoenix_kit` `>= 3.12.0 and < 4.0.0` (Hex, patch-precise
   floor — see the comment in `mix.exs` and `test/core_pin_conformance_test.exs`),
   `phoenix_kit_ai` `~> 0.27` (hard dep; the AI-translate integration is
   duck-typed through `ai_translatables/0`), `phoenix_kit_entities` `~> 0.7`
@@ -500,19 +500,25 @@ The module works under a host policy like `script-src 'self' 'nonce-…'`
   by a delegated listener in `priv/static/assets/phoenix_kit_catalogue.js`
   ("DECLARATIVE HANDLERS": `data-pkc-img-error="hide"`, `data-pkc-zero-clear`).
   The module's own attributes, not core's `data-pk-*`: the module's
-  components must not depend on how core's listeners evolve. The floor
-  (3.10.0) is core's first CSP release, so core's own components this module
-  renders (`<.input>`, `<.preview_card>`) are CSP-clean on every admitted core.
+  components must not depend on how core's listeners evolve. Core has
+  supported CSP since 3.10.0, below the floor, so core's own components this
+  module renders (`<.input>`, `<.preview_card>`) are CSP-clean on every
+  admitted core.
 - **No inline `<script>` / `<style>` without the host's nonce.** There is none
   today (a `Phoenix.LiveView.ColocatedHook` script is compiled out of the
   template). A new one takes `nonce={PhoenixKitWeb.CSP.nonce(:script)}` (or
-  `:style`), present on every core the 3.10.0 floor admits; `nil`, the
+  `:style`), present on every core the floor admits; `nil`, the
   value without a host nonce, renders no attribute.
   A `<style>` created from JS is stamped first with
   `window.PhoenixKitInternals.adoptStyle(el)` when that exists.
 - `test/web/csp_inline_tags_test.exs` enforces both over `lib/` and the JS
   file. The vendored pdf.js viewer (`priv/static/pdfjs/`) is third-party and
   not scanned; inline `style="…"` attributes are not covered either.
+- **A PDF slide of the product card is an `<object>`** (core's
+  `<.preview_card>` from 3.12.0; iOS draws a framed PDF as a picture of its
+  first page). A host policy needs `object-src 'self'`, which
+  `default-src 'self'` covers; under `object-src 'none'` the slide shows its
+  file tile and Open link only.
 
 ## Testing
 
@@ -535,6 +541,14 @@ The module works under a host policy like `script-src 'self' 'nonce-…'`
 - Test support: `test/support/data_case.ex`, `live_case.ex` (Test.Endpoint plus
   a router scoped at `/en/admin/catalogues`), `activity_log_assertions.ex`,
   `test_repo.ex`, `test_router.ex`, `test_layouts.ex`.
+- `test/fixtures/item_form_no_ext.html` is the whole edit page of an item,
+  core's admin chrome included, so a core release that changes its markup
+  fails `test/web/extension_slot_test.exs` (and only under `mix test`:
+  `mix precommit` runs no tests). Read the diff first; when only core's
+  chrome moved, rewrite it with
+  `PKC_UPDATE_SNAPSHOT=1 mix test test/web/extension_slot_test.exs`. Tests
+  that read core's markup (`header_trail_test.exs`, `product_card_test.exs`)
+  match on ids and attributes, not on core's class lists.
 - The test helper makes the test site multilingual with the locale prefix
   kept (`Languages.enable_system/0` +
   `set_default_language_no_prefix(false)`): core leaves the locale segment out
@@ -557,13 +571,31 @@ Pointers, not docs — the moduledocs are the contract.
 - **The admin header's trail never loses a level.** Every page under the
   module hands core `page_section` = `Catalogues` (linking to the landing
   page; the settings page says `Settings`), `page_crumbs` = every level
-  between — the catalogue, the category chain, and on an edit page the
-  record — and `page_title` = the page alone (`Edit`, `New item`), never a
-  dash-joined trail. The detail page builds its crumbs in `LevelSwitchers`
-  from what it loaded; forms and the PDF page take theirs from
-  `Web.HeaderTrail`. The rules and per-page shapes are core's
-  `dev_docs/guides/2026-09-25-admin-header-trail.md`; the pages are pinned
-  in `test/web/header_trail_test.exs`.
+  above the page — the catalogue, the category chain — and `page_title` =
+  the page alone (`New item`), never a dash-joined trail. **An edit page is
+  titled by its record** (`HeaderTrail.assign_edit/4`): the bar ends in the
+  record's name (`page_heading`), with no "Edit" word and no record crumb
+  before it, and the browser tab reads `Edit <name>` (`page_title`). The
+  name links to the record's own page where it has one (`page_heading_path`:
+  a catalogue's or a category's level page; an item and an attribute group
+  have none), which is why the crumbs of a category's edit page stop at its
+  parent. A form that calls `app_layout` itself passes
+  `page_heading={assigns[:page_heading]}` and `page_heading_path` on, and
+  assigns the header again after a save, which may have renamed or moved the
+  record; core clears `page_heading` on every `handle_params/3` after the
+  first, so a page that patches assigns it there. The bar knows
+  `page_heading` from core 3.12.0, the reason for the floor. The detail page
+  builds its crumbs in `LevelSwitchers` from what it loaded; forms and the
+  PDF page take theirs from `Web.HeaderTrail`. The rules and per-page shapes
+  are core's `dev_docs/guides/2026-09-25-admin-header-trail.md`; the pages
+  are pinned in `test/web/header_trail_test.exs`.
+- **Settings overview** — core's `/admin/settings` lists Settings →
+  Catalogues and searches it by the settings tab's `metadata`
+  (`settings_tabs/0`: a `description`, untranslated `keywords`, and `search`
+  groups). The description, group labels and items are msgids of this
+  module's catalogue, and the groups and items must be strings the page
+  shows; a new section or switch on the page is added there too
+  (`test/web/settings_live_test.exs` holds the two together).
 - **List chrome** — the top of a list page is one toolbar row: search and
   Filters left, View options and the create buttons right. Whatever tunes a
   list lives in one of those two pop-ups, never loose on the row —
@@ -621,7 +653,7 @@ Pointers, not docs — the moduledocs are the contract.
   keeps those tools out of the registry on a core that lacks the gate — no
   core the pin admits does since the floor reached 3.5.0, so it is a
   fail-closed safety net now, not a version switch. The
-  `phoenix_kit` floor in `mix.exs` is 3.10.0, which includes the shop API
+  `phoenix_kit` floor in `mix.exs` is 3.12.0, which includes the shop API
   (`PhoenixKit.API.Tool`, `Activity.log_many/2`, both since 3.5.0); a newer
   API need raises it again.
   `update_products` refuses a sku another live item of the catalogue holds
