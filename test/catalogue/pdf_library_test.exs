@@ -7,10 +7,8 @@ defmodule PhoenixKitCatalogue.Catalogue.PdfLibraryTest do
   focuses on DB-touching functions: list/get/count, trash/restore/
   permanent-delete, worker callbacks, search, and `prune_orphan_page_contents`.
 
-  `create_pdf_from_upload` interacts with core's `Storage.store_file`
-  which writes to disk + manages buckets — covering it requires
-  Storage stubbing and lives in a separate file once that
-  infrastructure lands.
+  Upload tests use core Storage with a temporary local bucket. The SQL
+  sandbox rolls back database changes, but cannot undo filesystem writes.
   """
   use PhoenixKitCatalogue.DataCase, async: false
 
@@ -671,10 +669,17 @@ defmodule PhoenixKitCatalogue.Catalogue.PdfLibraryTest do
 
     setup do
       MediaHooks.without_hooks()
-      :ok
+      dir = Path.join(System.tmp_dir!(), "catalogue-pdf-#{UUIDv7.generate()}")
+      File.mkdir!(dir)
+      on_exit(fn -> File.rm_rf!(dir) end)
+
+      local = from(b in Storage.Bucket, where: b.provider == "local")
+      {count, _} = Repo.update_all(local, set: [endpoint: Path.join(dir, "media")])
+      assert count > 0
+      %{tmp: Path.join(dir, "upload.pdf")}
     end
 
-    test "a newly stored file is attached to the configured parent folder" do
+    test "a newly stored file is attached to the configured parent folder", %{tmp: tmp} do
       {:ok, folder} = Storage.create_folder(%{name: "PDF library"})
       Process.put(:pdf_library_folder, folder.uuid)
 
@@ -685,7 +690,6 @@ defmodule PhoenixKitCatalogue.Catalogue.PdfLibraryTest do
       )
 
       user_uuid = ensure_user_uuid()
-      tmp = Path.join(System.tmp_dir!(), "attach-probe-#{System.unique_integer([:positive])}.pdf")
       File.write!(tmp, "not a real pdf, just unique bytes #{System.unique_integer([:positive])}")
 
       assert {:ok, pdf} =
@@ -694,7 +698,7 @@ defmodule PhoenixKitCatalogue.Catalogue.PdfLibraryTest do
       assert Storage.get_file(pdf.file_uuid).folder_uuid == folder.uuid
     end
 
-    test "a content-deduped (:existing) file is left where it already lives" do
+    test "a content-deduped (:existing) file is left where it already lives", %{tmp: tmp} do
       {:ok, elsewhere} = Storage.create_folder(%{name: "Elsewhere"})
       {:ok, pdf_folder} = Storage.create_folder(%{name: "PDF library"})
       Process.put(:pdf_library_folder, pdf_folder.uuid)
@@ -712,7 +716,6 @@ defmodule PhoenixKitCatalogue.Catalogue.PdfLibraryTest do
       existing_uuid = insert_file!(user_uuid: user_uuid, file_checksum: checksum)
       Storage.attach_file_to_folder(Storage.get_file(existing_uuid), elsewhere.uuid)
 
-      tmp = Path.join(System.tmp_dir!(), "attach-dup-#{System.unique_integer([:positive])}.pdf")
       File.write!(tmp, content)
 
       assert {:ok, pdf} =

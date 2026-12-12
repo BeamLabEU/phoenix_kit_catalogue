@@ -8,7 +8,7 @@ defmodule PhoenixKitCatalogue.JsSourcesTest do
 
   test "js_sources/0 names an existing file that registers every hook the templates use" do
     sources = PhoenixKitCatalogue.js_sources()
-    assert sources != []
+    assert [%{global: "PhoenixKitCatalogueHooks"} | _] = sources
 
     js =
       sources

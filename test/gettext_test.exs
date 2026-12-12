@@ -1187,14 +1187,9 @@ defmodule PhoenixKitCatalogue.GettextTest do
            "Некоторых выбранных товаров больше нет в этом каталоге. Обновите страницу и попробуйте снова.",
            "Mõni valitud toode ei ole enam selles kataloogis. Laadi leht uuesti ja proovi uuesti."}
         ] do
-      Gettext.put_locale(PhoenixKitCatalogue.Gettext, "ru")
-      assert Gettext.gettext(PhoenixKitCatalogue.Gettext, msgid) == ru
-
-      Gettext.put_locale(PhoenixKitCatalogue.Gettext, "et")
-      assert Gettext.gettext(PhoenixKitCatalogue.Gettext, msgid) == et
+      assert po_msgstr("ru", msgid) == ru
+      assert po_msgstr("et", msgid) == et
     end
-  after
-    Gettext.put_locale(PhoenixKitCatalogue.Gettext, "en")
   end
 
   test "the duplicate-catalogue strings are translated in ru and et" do
@@ -1228,14 +1223,9 @@ defmodule PhoenixKitCatalogue.GettextTest do
           {"Otherwise it gets the original's status.", "Иначе у копии будет статус оригинала.",
            "Muidu saab koopia originaali oleku."}
         ] do
-      Gettext.put_locale(PhoenixKitCatalogue.Gettext, "ru")
-      assert Gettext.gettext(PhoenixKitCatalogue.Gettext, msgid) == ru
-
-      Gettext.put_locale(PhoenixKitCatalogue.Gettext, "et")
-      assert Gettext.gettext(PhoenixKitCatalogue.Gettext, msgid) == et
+      assert po_msgstr("ru", msgid) == ru
+      assert po_msgstr("et", msgid) == et
     end
-  after
-    Gettext.put_locale(PhoenixKitCatalogue.Gettext, "en")
   end
 
   test "Item.unit_label/1 is translated for every unit code in et/ru/en, and the new codes in de/fr too" do

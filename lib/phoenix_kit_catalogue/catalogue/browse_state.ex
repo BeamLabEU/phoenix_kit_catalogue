@@ -113,14 +113,10 @@ defmodule PhoenixKitCatalogue.Catalogue.BrowseState do
       boss's 2026-08-30 ruling there): the level you are standing in shows
       its OWN items, while a non-empty search still covers the subtree —
       finding beats filing. Fixed at init like the scope.
-    * `:order` — `{field, :asc | :desc}` browse-listing sort (the module's
-      shared sort; the client's 2026-09-01 ask: one order everywhere, the
-      popup included). Fields: #{inspect(@order_fields)}. Applies to
-      blank-search browse fetches only — a live search passes no order and
-      takes the fetch layer's default, Manual, like the admin's own
-      in-catalogue search results. `{:position, _}` ignores the direction,
-      like the admin's Manual sort. `nil` (default) behaves as
-      `{:position, :asc}`.
+    * `:order` — sort items while browsing by `{field, :asc | :desc}`.
+      Supported fields are `#{inspect(@order_fields)}`. The default is
+      manual order (`{:position, :asc}`), which ignores direction. A live
+      search always uses manual order.
   """
   @spec init(keyword()) :: t()
   def init(opts \\ []) do

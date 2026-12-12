@@ -9,16 +9,20 @@ defmodule PhoenixKitCatalogue.Catalogue do
 
   ### Cascade behaviour
 
-  **Downward cascade on trash/permanently_delete:**
-  - Trashing a catalogue → trashes all its categories and their items
-  - Trashing a category → trashes all its items
-  - Permanently deleting follows the same cascade but removes from DB
+  Trashing a catalogue includes all its categories and items. Trashing a
+  category includes its subtree and, by default, the items in that subtree.
+  Permanent deletion removes the affected rows from the database.
 
-  **Upward cascade on restore:**
-  - Restoring an item → restores its parent category if deleted
-  - Restoring a category → restores its parent catalogue if deleted, plus all items
+  Restore the catalogue first. While it is deleted, restoring a category
+  or item returns `{:error, :parent_catalogue_deleted}`.
 
-  All cascading operations are wrapped in database transactions.
+  - A catalogue or category restore returns the rows trashed with it to their
+    previous statuses. Rows trashed independently stay in the trash. A catalogue
+    restore also handles legacy rows that predate trash tracking.
+  - A restored category appears at the top level while its parent is trashed.
+  - An item restored while its category is trashed becomes uncategorized.
+
+  Cascades run in database transactions.
 
   ## Usage from IEx
 
@@ -443,6 +447,7 @@ defmodule PhoenixKitCatalogue.Catalogue do
   defdelegate lookup_by_ids(kind, ids, opts \\ []), to: RefLookup, as: :by_ids
   defdelegate lookup_by_skus(kind, skus, opts \\ []), to: RefLookup, as: :by_skus
   defdelegate lookup_by_external_ids(kind, eids, opts \\ []), to: RefLookup, as: :by_external_ids
+  @doc false
   defdelegate external_id_conflict?(changeset), to: Trash
 
   # ═══════════════════════════════════════════════════════════════════
@@ -703,6 +708,7 @@ defmodule PhoenixKitCatalogue.Catalogue do
     to: AttributeSets,
     as: :list_hidden_values_for
 
+  @doc false
   defdelegate drop_hidden_attribute_set_value_duplicates(hidden_values, values),
     to: AttributeSets,
     as: :drop_hidden_duplicates

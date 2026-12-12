@@ -25,8 +25,7 @@ defmodule PhoenixKitCatalogue.AIPrompt do
 
   ## Glossary
 
-  Both templates carry a `{{Glossary}}` slot, which
-  `PhoenixKitAI.Translation.build_variables/4` binds from the operator's
+  Both templates carry a `{{Glossary}}` slot. PhoenixKit AI fills it from the operator's
   configured terminology (`PhoenixKitAI.Translations.glossary/1`, keyed
   per target language). It renders as exactly nothing when no glossary is
   configured — the bound value carries its own heading, so an install

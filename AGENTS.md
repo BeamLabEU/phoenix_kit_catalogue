@@ -534,8 +534,9 @@ The module works under a host policy like `script-src 'self' 'nonce-…'`
   Do **not** replace `ensure_current/2` with
   `Ecto.Migrator.run([{0, PhoenixKit.Migration}])` — that pattern caches version
   `0` in `schema_migrations` and silently stops applying core migrations added
-  later. The helper also `Code.require_file`s the support modules (Elixir
-  1.19 no longer auto-loads them), pins the URL prefix, and starts the test
+  later. Mix compiles `test/support` via `elixirc_paths(:test)`. Requiring those
+  files again in the helper redefines each module. The helper pins the URL
+  prefix and starts the test
   Endpoint, `PhoenixKit.PubSub`, `PhoenixKit.PubSub.Manager` and
   `PhoenixKit.TaskSupervisor`.
 - Test support: `test/support/data_case.ex`, `live_case.ex` (Test.Endpoint plus

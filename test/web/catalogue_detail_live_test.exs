@@ -402,7 +402,7 @@ defmodule PhoenixKitCatalogue.Web.CatalogueDetailLiveTest do
     test "the card view nests too: parents are boxes holding their children", %{conn: conn} do
       catalogue = fixture_catalogue()
       parent = fixture_category(catalogue, %{name: "Chapter A"})
-      child = fixture_category(catalogue, %{name: "Nested A1", parent_uuid: parent.uuid})
+      fixture_category(catalogue, %{name: "Nested A1", parent_uuid: parent.uuid})
       fixture_category(catalogue, %{name: "Chapter B"})
 
       {:ok, _view, html} = live(conn, url(catalogue.uuid))
@@ -1255,7 +1255,7 @@ defmodule PhoenixKitCatalogue.Web.CatalogueDetailLiveTest do
       # (Max, 2026-08-30: "should alwasy be there" with subcategories)
       # but it "should only do something when searching" — flipping it
       # here pre-arms the next search without touching the list.
-      {:ok, view, html} = live(conn, cat_url(catalogue.uuid, parent.uuid))
+      {:ok, _view, html} = live(conn, cat_url(catalogue.uuid, parent.uuid))
       assert html =~ "Steel widget own"
       refute html =~ "Steel widget nested"
       assert html =~ "Include subcategory items"

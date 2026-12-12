@@ -25,6 +25,10 @@ defmodule PhoenixKitCatalogue.API do
   """
 
   alias PhoenixKitCatalogue.API.{CatalogueScope, Gate, Refs, Tools}
+  alias PhoenixKitCatalogue.Schemas.{Category, Item}
+
+  @type resolution_error :: :not_found | :invalid_ref | {:ambiguous_ref, [Ecto.UUID.t()]}
+  @type resolution :: {term(), {:ok, Item.t() | Category.t()} | {:error, resolution_error()}}
 
   @doc """
   The catalogue's admin tools, as `PhoenixKitCatalogue.api_tools/0` hands them
@@ -58,7 +62,7 @@ defmodule PhoenixKitCatalogue.API do
   `include_deleted: true` a trashed row counts as a candidate too, so an
   `external_id` held by a live and a trashed row is ambiguous.
   """
-  @spec resolve_refs([term()], keyword()) :: [Refs.resolution()]
+  @spec resolve_refs([term()], keyword()) :: [resolution()]
   def resolve_refs(refs, opts \\ []), do: Refs.resolve(refs, opts)
 
   @doc """

@@ -1,24 +1,3 @@
-# Elixir 1.19's `mix test` no longer auto-loads modules from the
-# `:elixirc_paths` test directories at test-helper time — only files
-# matching `:test_load_filters` get loaded by the test runner. Our
-# support modules (`PhoenixKitCatalogue.Test.Repo`, `Test.Endpoint`,
-# etc.) are compiled but not loaded, so explicit `Code.require_file/2`
-# calls are needed before `test_helper.exs` references them.
-support_dir = Path.expand("support", __DIR__)
-
-[
-  "test_repo.ex",
-  "test_layouts.ex",
-  "test_router.ex",
-  "test_endpoint.ex",
-  "activity_log_assertions.ex",
-  "data_case.ex",
-  "live_case.ex",
-  "live_database_guard.ex",
-  "api_case.ex"
-]
-|> Enum.each(&Code.require_file(&1, support_dir))
-
 # Check if the test database exists
 db_name =
   Application.get_env(:phoenix_kit_catalogue, PhoenixKitCatalogue.Test.Repo)[:database] ||
@@ -61,19 +40,8 @@ repo_available =
     try do
       {:ok, _} = PhoenixKitCatalogue.Test.Repo.start_link()
 
-      # Build the schema directly from core's versioned migrations.
-      # `ensure_current/2` re-applies any newly-shipped Vxxx migrations
-      # on every boot — the older
-      # `Ecto.Migrator.run([{0, PhoenixKit.Migration}])` pattern was
-      # idempotent at the outer Ecto.Migrator layer (version `0`
-      # cached in `schema_migrations`), so newly-shipped Vxxx versions
-      # silently never applied. The catalogue tables come from core
-      # (V87 creates them; V89 / V96 / V97 / V102 / V103 / V108 evolve
-      # them; V111 adds the PDF library tables) along with
-      # phoenix_kit_settings (V03), the storage family (V20+), and the
-      # `uuid-ossp` / `pgcrypto` / `pg_trgm` extensions +
-      # `uuid_generate_v7()` function (V40 / V111). No module-owned DDL
-      # anywhere.
+      # Apply newly shipped core migrations on each boot. Running an
+      # Ecto migration at a fixed version would cache it after the first run.
       PhoenixKit.Migration.ensure_current(PhoenixKitCatalogue.Test.Repo, log: false)
 
       # The tables other modules own (core 3.0 no longer creates them): their real
@@ -83,21 +51,13 @@ repo_available =
         PhoenixKitCatalogue.Test.Repo.query!(stmt)
       end
 
-      # Then entities' chain, because attribute sets are entity blueprints
-      # read through `PhoenixKitEntities`' own schemas. Its V1 is adoptive, so
-      # this is a no-op today — it is here so it stays one. The moment
-      # entities ships a version that adds a column, a harness that never ran
-      # its chain fails on an `undefined_column` raised from a query this
-      # module did not write, nowhere near anything about entities.
+      # Attribute sets use the entities module's managed blueprints.
       for stmt <- PhoenixKitEntities.Migrations.up_statements("public") do
         PhoenixKitCatalogue.Test.Repo.query!(stmt)
       end
 
-      # This module's own V2 chain (slug column + projections + GIN
-      # index) — `up/1` uses `execute/1`, which only works inside an
-      # `Ecto.Migration` run, so replay the statements directly through
-      # the repo instead. All of them are idempotent, so re-running the
-      # full V1 ∪ V2 set on an install already at V2 is a no-op.
+      # Replay the idempotent module chain when behind. Its up/1 uses
+      # execute/1, which requires an Ecto migration runner.
       if PhoenixKitCatalogue.Migrations.migrated_version_runtime(prefix: "public") <
            PhoenixKitCatalogue.Migrations.current_version() do
         for stmt <- PhoenixKitCatalogue.Migrations.up_statements("public") do

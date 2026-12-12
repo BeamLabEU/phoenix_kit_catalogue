@@ -65,6 +65,15 @@ defmodule PhoenixKitCatalogue.Web.ExtensionSlotTest do
     |> String.replace(~r{<style data-phoenix-kit-themes="">.*?</style>}s, "")
     |> String.replace(~r{ onfocus="[^"]*" onblur="[^"]*" onkeydown="[^"]*"}, " ZERO-CLEAR")
     |> String.replace(~s( data-pk-zero-clear=""), " ZERO-CLEAR")
+    # LiveView spreads the file input's class and multiple attributes
+    # from a map. Their order varies with the atoms loaded by other tests.
+    |> String.replace(
+      ~r/(<input [^>]*type="file"[^>]*) multiple="" (class="[^"]*")/,
+      ~S(\1 \2 multiple="")
+    )
+    # The upload manager's atom-keyed JSON labels vary for the same
+    # reason. Re-encode with string keys to compare every label and value.
+    |> String.replace(~r/(?<=data-labels=")[^"]+/, &normalize_labels/1)
     # Core's theme buttons encode a `JS.dispatch` payload map. A small map
     # with atom keys lists them in atom-creation order (OTP 26+), so
     # "event" and "detail" trade places depending on what the run loaded
@@ -73,6 +82,14 @@ defmodule PhoenixKitCatalogue.Web.ExtensionSlotTest do
       ~r/\{&quot;detail&quot;:(\{[^}]*\}),&quot;event&quot;:(&quot;[^&]*&quot;)\}/,
       "{&quot;event&quot;:\\2,&quot;detail&quot;:\\1}"
     )
+  end
+
+  defp normalize_labels(json) do
+    json
+    |> String.replace("&quot;", "\"")
+    |> Jason.decode!()
+    |> Jason.encode!()
+    |> String.replace("\"", "&quot;")
   end
 
   describe "no extension registered" do
@@ -105,7 +122,22 @@ defmodule PhoenixKitCatalogue.Web.ExtensionSlotTest do
         File.write!(fixture_path, normalize(html))
       end
 
-      assert normalize(html) == normalize(File.read!(fixture_path))
+      actual = normalize(html)
+      expected = normalize(File.read!(fixture_path))
+
+      if actual != expected do
+        # The rendered page is larger than ExUnit's inspection limit.
+        # Show where the HTML first diverges, even deep inside the form.
+        offset = :binary.longest_common_prefix([actual, expected])
+        start = max(offset - 80, 0)
+        excerpt = fn page -> binary_part(page, start, min(320, byte_size(page) - start)) end
+
+        flunk("""
+        Item form differs at byte #{offset}.
+        Expected #{inspect(excerpt.(expected))}
+        Received #{inspect(excerpt.(actual))}
+        """)
+      end
     end
   end
 

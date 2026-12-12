@@ -715,7 +715,7 @@ defmodule PhoenixKitCatalogue.CatalogueTest do
     test "list_category_tree/2 returns depth-first with depths" do
       cat = create_catalogue()
       root_a = create_category(cat, %{name: "A", position: 0})
-      root_b = create_category(cat, %{name: "B", position: 1})
+      create_category(cat, %{name: "B", position: 1})
       a1 = create_category(cat, %{name: "A1", parent_uuid: root_a.uuid, position: 0})
       _a1a = create_category(cat, %{name: "A1a", parent_uuid: a1.uuid, position: 0})
 

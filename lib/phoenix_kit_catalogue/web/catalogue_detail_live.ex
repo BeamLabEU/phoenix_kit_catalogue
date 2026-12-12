@@ -86,6 +86,7 @@ defmodule PhoenixKitCatalogue.Web.CatalogueDetailLive do
   alias PhoenixKitCatalogue.Schemas.Category
   alias PhoenixKitCatalogue.Schemas.Item
   alias PhoenixKitCatalogue.Web.Components.ProductCard
+  alias PhoenixKitCatalogue.Web.HeaderTrail
   alias PhoenixKitCatalogue.Web.LevelSwitchers
   alias PhoenixKitCatalogue.Web.PlaceTree
   alias PhoenixKitCatalogue.Web.Settings, as: CatalogueSettings
@@ -3305,9 +3306,7 @@ defmodule PhoenixKitCatalogue.Web.CatalogueDetailLive do
   defp build_breadcrumb(%Category{} = cat, :active) do
     cat.uuid
     |> Catalogue.list_category_ancestors()
-    |> Enum.reverse()
-    |> Enum.take_while(&(&1.status == "active"))
-    |> Enum.reverse()
+    |> HeaderTrail.active_branch()
   end
 
   defp build_breadcrumb(%Category{} = cat, :deleted),

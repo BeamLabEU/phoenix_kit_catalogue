@@ -47,6 +47,18 @@ defmodule PhoenixKitCatalogue.Web.HeaderTrail do
   end
 
   @doc """
+  Keeps the part of a root-to-leaf trail reachable in the active tree.
+  A restored branch starts at the catalogue while its parent is trashed.
+  """
+  @spec active_branch([Category.t()]) :: [Category.t()]
+  def active_branch(trail) do
+    trail
+    |> Enum.reverse()
+    |> Enum.take_while(&(&1.status == "active"))
+    |> Enum.reverse()
+  end
+
+  @doc """
   Assigns the header of the edit page of the record called `name`:
   `page_title` ("Edit <name>", the browser tab), `page_heading` (the name,
   what the bar shows), `page_heading_path` (`path`, the record's own page,
@@ -108,6 +120,7 @@ defmodule PhoenixKitCatalogue.Web.HeaderTrail do
     category.uuid
     |> Catalogue.list_category_ancestors()
     |> Kernel.++([category])
+    |> active_branch()
     |> Catalogue.localize(locale)
     |> Enum.map(&%{label: &1.name, path: Paths.category_browse(catalogue_uuid, &1.uuid)})
   end

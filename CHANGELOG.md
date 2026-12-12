@@ -40,6 +40,15 @@ covers), and under `object-src 'none'` the slide keeps only its Open link.
 
 ### Fixed
 
+- The Hex package now includes only translations, JavaScript hooks and the
+  PDF viewer from `priv/`. Local media and uploads stay out of the archive.
+  The PDF upload tests use a temporary storage directory and clean it up.
+- The edit form breadcrumbs now match the active catalogue tree after a
+  category is restored while its parent is still in the trash. Links stop
+  at the restored branch and skip the deleted parent.
+- The README and HexDocs now cover the Hex dependency, host migrations and
+  how restores work. The shop API documents reference results on its public
+  module, and the documentation builds without broken references.
 - Drop zones light up while files are dragged over them: the attachment and
   import zones style LiveView's `phx-drop-target-active` class as core's
   upload zones do, and a lint test requires it on every `phx-drop-target`
@@ -54,8 +63,9 @@ covers), and under `object-src 'none'` the slide keeps only its Open link.
 - The suite passes against core 3.12.0 again: its header markup, the PDF
   slide of the preview card (an `<object>` since 3.12.0) and the item-form
   snapshot had moved. The header and card tests now match on ids and
-  attributes instead of core's class lists, and the snapshot is rewritten
-  with `PKC_UPDATE_SNAPSHOT=1 mix test test/web/extension_slot_test.exs`.
+  attributes instead of core's class lists. The snapshot handles changes in
+  the order of file input attributes and upload label JSON keys across runs.
+  To refresh it, run `PKC_UPDATE_SNAPSHOT=1 mix test test/web/extension_slot_test.exs`.
 
 ## 0.51.0 - 2026-11-29
 

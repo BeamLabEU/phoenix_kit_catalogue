@@ -19,11 +19,8 @@ defmodule PhoenixKitCatalogue.MixProject do
       # callback, so it must run before :elixir to attach at all.
       compilers: [:phoenix_live_view] ++ Mix.compilers(),
       elixirc_paths: elixirc_paths(Mix.env()),
-      # Elixir 1.19 mix test requires explicit filters to know which test
-      # files to load and which to ignore. Without this it warns about
-      # `test/support/*.ex` not matching either filter and skips running
-      # the support modules through its loader, which means
-      # `test_helper.exs` runs before they're available.
+      # Mix compiles test/support via elixirc_paths(:test). Only load
+      # test scripts here so the support modules are defined once.
       test_load_filters: [~r/_test\.exs$/],
       test_ignore_filters: [~r{^test/support/}],
       start_permanent: Mix.env() == :prod,
@@ -175,17 +172,10 @@ defmodule PhoenixKitCatalogue.MixProject do
     [
       licenses: ["MIT"],
       links: %{"GitHub" => @source_url},
-      # `priv` is not optional here, though it looked it for a long time. It
-      # carries the gettext catalogues — a Hex consumer without them gets the
-      # English msgid for every string, which is the bug #9 and #17 fixed in
-      # phoenix_kit_manufacturing and phoenix_kit_warehouse — AND
-      # `priv/static/pdfjs/`, the vendored viewer that `Paths.pdf_viewer/1`
-      # points an iframe at. Both documented delivery routes for those assets
-      # (the host's `Plug.Static` mount and core's `PdfViewerController`
-      # fallback) read them out of the installed package, so with `priv`
-      # unshipped neither could work and the PDF viewer was broken for every
-      # consumer installing from Hex.
-      files: ~w(lib priv guides .formatter.exs mix.exs README.md CHANGELOG.md LICENSE)
+      # Hex includes ignored files below each listed directory. Ship the
+      # translations, hooks and PDF viewer without local storage or uploads.
+      files: ~w(lib priv/gettext priv/static/assets priv/static/pdfjs guides
+                .formatter.exs mix.exs README.md CHANGELOG.md LICENSE)
     ]
   end
 

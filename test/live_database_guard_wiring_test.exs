@@ -61,13 +61,8 @@ defmodule PhoenixKitCatalogue.LiveDatabaseGuardWiringTest do
       refute exit_code == 0,
              "a boot with PGDATABASE=#{unquote(live_db)} must refuse, not succeed:\n#{output}"
 
-      # Matches the raised-exception banner specifically
-      # (`** (...LiveDatabaseError) ...`), not a bare "LiveDatabaseError"
-      # substring — this repo's explicit `Code.require_file`-based support
-      # loading makes every subprocess boot print "redefining module
-      # ...LiveDatabaseError" compiler warnings regardless of whether the
-      # guard actually fires, so a bare substring check would pass even on
-      # a cut wiring call.
+      # Match the exception banner so a mention in a warning or stacktrace
+      # cannot make an unrelated boot failure look like a refusal.
       assert output =~ "** (PhoenixKitCatalogue.Test.LiveDatabaseGuard.LiveDatabaseError)",
              "process failed, but not with the guard's own exception — some other crash " <>
                "reached this nonzero exit instead:\n#{output}"
@@ -99,9 +94,6 @@ defmodule PhoenixKitCatalogue.LiveDatabaseGuardWiringTest do
            "a boot against the real isolated test database must succeed, not be blocked " <>
              "by the live-database guard:\n#{output}"
 
-    # Same reasoning as the raise-banner match above: a bare "LiveDatabaseError"
-    # substring is always present in this repo's compiler warnings, guard fired
-    # or not, so it can't distinguish a real refusal from noise.
     refute output =~ "** (PhoenixKitCatalogue.Test.LiveDatabaseGuard.LiveDatabaseError)",
            "the guard fired on a database it must not refuse:\n#{output}"
   end

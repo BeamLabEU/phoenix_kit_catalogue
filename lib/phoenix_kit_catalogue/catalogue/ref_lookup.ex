@@ -2,7 +2,7 @@ defmodule PhoenixKitCatalogue.Catalogue.RefLookup do
   @moduledoc """
   Batched lookups of items and categories by uuid, sku or `external_id`
   (`data -> 'api' ->> 'external_id'`), for the shop API's reference resolution
-  (`PhoenixKitCatalogue.API.Refs`). Public surface re-exported from
+  (`PhoenixKitCatalogue.API.resolve_refs/2`). Public surface re-exported from
   `PhoenixKitCatalogue.Catalogue` as `lookup_by_ids/3`, `lookup_by_skus/3` and
   `lookup_by_external_ids/3`.
 

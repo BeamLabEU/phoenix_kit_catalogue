@@ -1,4 +1,7 @@
 defmodule PhoenixKitCatalogue do
+  @version Mix.Project.config()[:version]
+  @parsed_version Version.parse!(@version)
+
   @moduledoc """
   Catalogue module for PhoenixKit.
 
@@ -13,12 +16,15 @@ defmodule PhoenixKitCatalogue do
 
   ## Installation
 
-  Add to your parent app's `mix.exs`:
+  Requires Elixir 1.18 or later in the 1.x series and PhoenixKit
+  `>= 3.12.0 and < 4.0.0`. Add this dependency to the host's `mix.exs`.
 
-      {:phoenix_kit_catalogue, path: "../phoenix_kit_catalogue"}
+      {:phoenix_kit_catalogue, "~> #{@parsed_version.major}.#{@parsed_version.minor}"}
 
-  Then `mix deps.get`. The module auto-discovers via beam scanning.
-  Enable it in Admin > Modules.
+  Run `mix deps.get` and `mix phoenix_kit.update` in the host, then enable
+  **Catalogues** in **Admin > Modules**. Follow the
+  [JavaScript setup](https://github.com/BeamLabEU/phoenix_kit_catalogue#javascript-hooks-required-for-the-interactive-components)
+  to register the LiveView hooks.
 
   ## Structure
 
@@ -30,8 +36,6 @@ defmodule PhoenixKitCatalogue do
   """
 
   use PhoenixKit.Module
-
-  @version Mix.Project.config()[:version]
 
   require Logger
 
@@ -52,8 +56,8 @@ defmodule PhoenixKitCatalogue do
   def migration_module, do: PhoenixKitCatalogue.Migrations
 
   @doc """
-  The manifest of this module's tables, for `mix phoenix_kit.repair` and
-  `mix phoenix_kit.doctor`; see `PhoenixKitCatalogue.ExpectedSchema`.
+  Returns the schema manifest used by `mix phoenix_kit.repair` and
+  `mix phoenix_kit.doctor` to check the catalogue tables.
   """
   @impl PhoenixKit.Module
   def expected_schema, do: PhoenixKitCatalogue.ExpectedSchema
@@ -126,12 +130,11 @@ defmodule PhoenixKitCatalogue do
   @impl PhoenixKit.Module
   def route_module, do: PhoenixKitCatalogue.Web.Routes
 
+  @doc """
+  Registers record links for the Activity feed and supplier comment threads
+  for Comments. Hosts can override the resolver in `:comment_resource_handlers`.
+  """
   @impl PhoenixKit.Module
-  # Makes supplier comment threads deep-linkable from the Comments admin and
-  # the Activity feed with NO host configuration: core discovers this
-  # callback on every loaded module and registers the resolver itself. A
-  # host's `config :phoenix_kit, :comment_resource_handlers` entry for the
-  # same type is an override, not a requirement.
   def resource_links do
     %{PhoenixKitCatalogue.Catalogue.supplier_comment_resource_type() => __MODULE__}
     |> Map.merge(record_links())
@@ -194,18 +197,15 @@ defmodule PhoenixKitCatalogue do
   @impl PhoenixKit.Module
   def css_sources, do: [:phoenix_kit_catalogue]
 
-  # PhoenixKit.Module.media_reorganizer/0, an optional callback since core
-  # 2.24.0. No `@impl`: the pin floor predates the callback, where `@impl`
-  # would warn. `ModuleRegistry.all_media_reorganizers/0` looks the function
-  # up by name, so it is collected on any core that ships the engine.
+  @impl PhoenixKit.Module
   @spec media_reorganizer() :: module()
   def media_reorganizer, do: PhoenixKitCatalogue.MediaReorganizer
 
-  # The shop API's admin tools (`PhoenixKitCatalogue.API`). `api_tools/0` is an
-  # optional `PhoenixKit.Module` callback. No `@impl`, as for `media_reorganizer/0`
-  # above: the pin floor predates the callback, where `@impl` would warn.
+  @doc "Returns the admin tools exposed through the shop API. See `PhoenixKitCatalogue.API.tools/1`."
+  @impl PhoenixKit.Module
   def api_tools, do: PhoenixKitCatalogue.API.tools()
 
+  @doc "Returns the supervision children PhoenixKit starts for Catalogues."
   @impl PhoenixKit.Module
   def children do
     # DeleteGuards registers both entities delete guards at boot — the

@@ -17,28 +17,30 @@ Designed for manufacturing companies (e.g. kitchen/furniture producers) that nee
 - **Soft-delete** — catalogues, categories, and items support trash/restore with cascading
 - **Multilingual** — all translatable fields use PhoenixKit's multilang system
 - **Move operations** — move categories between catalogues, items between categories
-- **Card/table views** — all tables support card view toggle, persisted per user in localStorage
+- **Card/table views** — PhoenixKit saves the view per user and the browser caches the choice in localStorage
 - **Reusable components** — `item_table`, `search_input`, `view_mode_toggle`, `scope_selector`, `catalogue_rules_picker`, `item_picker` (server-side search combobox with colocated keyboard hook) with gettext localization
 - **Zero-config discovery** — auto-discovered by PhoenixKit via beam scanning
 
 ## Installation
 
-Add to your parent app's `mix.exs`:
+Catalogues requires Elixir `~> 1.18` and PhoenixKit `>= 3.12.0 and < 4.0.0`.
+Add the Hex dependency to your host app’s `mix.exs`.
 
 ```elixir
-{:phoenix_kit_catalogue, "~> 0.13"}
+{:phoenix_kit_catalogue, "~> 0.52"}
 ```
 
-Then:
+Fetch the dependencies and apply PhoenixKit and module migrations from the host app.
 
 ```bash
 mix deps.get
+mix phoenix_kit.update
 ```
 
 > **Development:** During local development, you can use a path dependency instead:
 > `{:phoenix_kit_catalogue, path: "../phoenix_kit_catalogue"}`
 
-The module auto-discovers via beam scanning. Enable it in **Admin > Modules**.
+PhoenixKit discovers the module automatically. Enable **Catalogues** in **Admin > Modules**.
 
 ### JavaScript hooks (required for the interactive components)
 
@@ -78,7 +80,7 @@ are declared by `js_sources/0`. Core's `:phoenix_kit_js_sources` Mix
 compiler folds every enabled module's file into the host's
 `phoenix_kit_modules.js`, which registers them on the LiveSocket at
 construction — nothing to import by hand, but the host must run that
-compiler (a PhoenixKit-generated app already does; see `AGENTS.md`).
+compiler. A PhoenixKit-generated app already does.
 Without it the admin tree cannot be dragged and the view choice does
 not stick, with the same `unknown hook found` console line.
 
@@ -102,7 +104,7 @@ Catalogue (1) ──> Category (many) ──> Item (many)
                       NULL means root; positions scoped per sibling group
 ```
 
-All tables use UUIDv7 primary keys and are prefixed with `phoenix_kit_cat_*`.
+The tables use the `phoenix_kit_cat_` prefix. Entity records have UUIDv7 primary keys. The PDF library also uses file identifiers and content hashes for its caches.
 
 ### Status & kind values
 
@@ -119,20 +121,20 @@ All tables use UUIDv7 primary keys and are prefixed with `phoenix_kit_cat_*`.
 
 ## Soft-Delete System
 
-First delete sets status to `"deleted"` (recoverable). Permanent delete removes from DB.
+Trashing sets the status to `"deleted"`. Permanent deletion removes the
+affected rows from the database. Cascades run in transactions.
 
-### Cascade Behaviour
-
-**Downward on trash/permanent-delete:**
-- Trash catalogue -> trashes all categories + all items
-- Trash category -> trashes all items
-- Permanently delete follows the same cascade
-
-**Upward on restore:**
-- Restore item -> restores its deleted parent category + parent catalogue
-- Restore category -> restores its deleted parent catalogue + all items
-
-All cascading operations run in database transactions.
+- Trashing a catalogue includes all its categories and items.
+- Trashing a category includes its subtree. Items in that subtree go to the
+  trash by default. Pass `items: :uncategorize` or `items: {:move_to, uuid}`
+  to keep them elsewhere. Restoring the category leaves those moves in place.
+- Restore the catalogue first. While it is deleted, restoring an item or
+  category returns `{:error, :parent_catalogue_deleted}`.
+- Restoring a catalogue or category brings back the rows trashed with it,
+  each with its previous status. Independently trashed rows stay deleted.
+  A catalogue restore also recovers legacy rows that predate trash tracking.
+- A restored category appears at the top level while its parent is trashed.
+  An item restored while its category is trashed becomes uncategorized.
 
 ## API
 
@@ -170,7 +172,7 @@ Catalogue.list_all_categories()                    # "Catalogue / Ancestor / Chi
 Catalogue.create_category(%{name: "Frames", catalogue_uuid: cat.uuid})
 Catalogue.create_category(%{name: "Nested", catalogue_uuid: cat.uuid, parent_uuid: parent.uuid})
 Catalogue.trash_category(category)                 # cascades through the whole subtree (V103)
-Catalogue.restore_category(category)               # restores deleted ancestors + subtree + items
+Catalogue.restore_category(category)               # restores the branch trashed with it
 Catalogue.permanently_delete_category(category)    # hard-deletes subtree; cannot be undone
 Catalogue.move_category_to_catalogue(category, target_uuid)   # moves the whole subtree
 Catalogue.next_category_position(cat_uuid)         # root-level (parent_uuid: nil)
@@ -196,7 +198,7 @@ Catalogue.list_items_for_category(cat_uuid)        # excludes deleted
 Catalogue.list_items_for_catalogue(cat_uuid)       # excludes deleted
 Catalogue.create_item(%{name: "Oak Panel", base_price: 25.50, sku: "OAK-18", catalogue_uuid: cat.uuid})
 Catalogue.trash_item(item)                         # soft-delete
-Catalogue.restore_item(item)                       # cascades up to category + catalogue
+Catalogue.restore_item(item)                       # uncategorized if its category is still trashed
 Catalogue.permanently_delete_item(item)            # hard-delete
 Catalogue.trash_items_in_category(cat_uuid)        # bulk soft-delete
 Catalogue.move_item_to_category(item, new_cat_uuid)
@@ -271,7 +273,8 @@ Catalogue.list_suppliers_for_manufacturer(m_uuid)
 Catalogue.list_manufacturers_for_supplier(s_uuid)
 
 # ── Search ────────────────────────────────────────────
-Catalogue.search_items("oak")                                    # global across all catalogues
+Catalogue.search_items("oak")                                    # admin search includes internal categories
+Catalogue.search_items("oak", exclude_internal: true)            # use for non-admin results
 Catalogue.search_items("oak", limit: 10)
 Catalogue.search_items("oak", limit: 100, offset: 100)           # paging
 Catalogue.search_items("oak", catalogue_uuids: [a, b])           # only these catalogues
@@ -289,6 +292,7 @@ Catalogue.search_items("oak", category_uuids: [root_uuid], include_descendants: 
 
 # Unbounded total for paging / summaries (accepts the same scope filters)
 Catalogue.count_search_items("oak")
+Catalogue.count_search_items("oak", exclude_internal: true)      # match non-admin results
 Catalogue.count_search_items("oak", catalogue_uuids: [a, b])
 Catalogue.count_search_items_in_catalogue(cat_uuid, "panel")
 Catalogue.count_search_items_in_category(cat_uuid, "oak")
@@ -590,25 +594,17 @@ caveats.
 
 ## Tests
 
+Create a dedicated PostgreSQL database once for the integration tests.
+The test helper runs the migrations automatically. If the database is
+unavailable, the suite skips tests tagged `:integration`.
+
 ```bash
+mix deps.get
+createdb phoenix_kit_catalogue_test
 mix test
+mix precommit
+mix docs --warnings-as-errors
 ```
-
-The test database must be created and migrated by the parent `phoenix_kit` project first.
-
-120+ tests covering:
-- Full CRUD for all entities
-- Cascading soft-delete (downward) and restore (upward to category + catalogue)
-- Permanent delete cascading
-- Move operations (category between catalogues, item between categories)
-- Deleted counts
-- Schema validations (status, unit, base_price, SKU uniqueness, name length)
-- Manufacturer-supplier link sync (with error handling)
-- Atomic category position swapping
-- Sale price calculation (markup, nil handling, rounding)
-- Item pricing API (base_price, markup_percentage, computed price)
-- Search (by name, SKU, description; case-insensitive; scoped and global)
-- Catalogue markup_percentage defaults and validation
 
 ## License
 

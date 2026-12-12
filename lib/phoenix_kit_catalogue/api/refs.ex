@@ -14,10 +14,9 @@ defmodule PhoenixKitCatalogue.API.Refs do
   # answered here, per reference, before they reach the context.
 
   alias PhoenixKitCatalogue.Catalogue
-  alias PhoenixKitCatalogue.Schemas.{Category, Item}
 
-  @type error :: :not_found | :invalid_ref | {:ambiguous_ref, [Ecto.UUID.t()]}
-  @type resolution :: {term(), {:ok, Item.t() | Category.t()} | {:error, error()}}
+  @type error :: PhoenixKitCatalogue.API.resolution_error()
+  @type resolution :: PhoenixKitCatalogue.API.resolution()
 
   @keys %{"id" => :id, "sku" => :sku, "external_id" => :external_id}
 

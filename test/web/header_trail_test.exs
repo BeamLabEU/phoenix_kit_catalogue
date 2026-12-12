@@ -242,6 +242,31 @@ defmodule PhoenixKitCatalogue.Web.HeaderTrailTest do
       assert tab_title(html) == "Edit Hinges HT"
     end
 
+    test "a restored branch starts at the catalogue when its parent is still trashed", %{
+      conn: conn
+    } do
+      {catalogue, root, parent} = nested_place()
+      child = fixture_category(catalogue, %{name: "Restored HT", parent_uuid: parent.uuid})
+
+      {:ok, _} = Catalogue.trash_category(parent)
+      {:ok, _} = Catalogue.restore_category(child)
+
+      {:ok, _view, html} = live(conn, "#{@base}/categories/#{child.uuid}/edit")
+      bar = header(html)
+
+      assert_in_order(bar, [
+        detail_link(catalogue),
+        heading_link("Restored HT", "#{@base}/#{catalogue.uuid}?category=#{child.uuid}")
+      ])
+
+      refute bar =~ browse_link(catalogue, parent)
+      refute bar =~ browse_link(catalogue, root)
+
+      # An item in that category still gets a link to the live part of the branch.
+      assert [%{label: "Kitchen HT"}, %{label: "Restored HT"}] =
+               HeaderTrail.place_crumbs(catalogue, child.uuid, nil)
+    end
+
     test "edit at the top level: only the catalogue crumb before the name", %{conn: conn} do
       {catalogue, parent, _child} = nested_place()
 
