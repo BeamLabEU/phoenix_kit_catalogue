@@ -1,3 +1,62 @@
+## 0.52.0 - 2026-12-12
+
+Review: `dev_docs/pull_requests/2026/162-drop-zone-highlight/`.
+
+**Requirements.** `phoenix_kit` `>= 3.12.0 and < 4.0.0` (was `>= 3.10.0`).
+No catalogue migration; core 3.12.0 has one of its own (V239), so run
+`mix phoenix_kit.update`. Dependencies refreshed to PhoenixKit 3.12.0,
+phoenix_kit_ai 0.32.0 and phoenix_kit_entities 0.9.0. Under a
+Content-Security-Policy, core 3.12.0 shows a PDF in the product card as an
+`<object>`: it needs `object-src 'self'` (which `default-src 'self'`
+covers), and under `object-src 'none'` the slide keeps only its Open link.
+
+### Added
+
+- **Settings → Catalogues is described and found on core's Settings
+  overview** (`/admin/settings`, core 3.11.0). The settings tab carries the
+  overview's `metadata`: a sentence under the section's name, and the page's
+  three groups (Lists, Item form, AI translation sweep) with their switches,
+  so a search for "SEO", "right-click" or "translate" leads to the page. The
+  labels are the ones the page shows, translated through the module's own
+  catalogue; a test fails when one is no longer on the page.
+
+### Changed
+
+- **Core pin raised to `>= 3.12.0 and < 4.0.0`.** 3.12.0 is the first core
+  whose admin header knows `page_heading`, which the edit pages now rely on
+  (next entry); on an older core the catalogue and category edit pages
+  would have no link back to the level they edit.
+- **An edit page is titled by its record.** The admin header of the
+  catalogue, category, item and attribute group forms ends in the record's
+  name, with no "Edit" word and no record crumb before it, and the browser
+  tab reads "Edit <name>", so an open editor is told from the page it edits
+  (core's `page_heading`; before, every such tab read "Edit"). A catalogue's
+  and a category's name links to its level page, which is why a category's
+  crumbs now stop at its parent; an item and an attribute group have no
+  other page, so theirs is text. The names follow the admin's language like
+  the crumbs do, a record without a name reads "Untitled", and a save that
+  renames the record renames both. `Web.HeaderTrail.assign_edit/4` sets the
+  four assigns; `record_crumb/1` is gone.
+
+### Fixed
+
+- Drop zones light up while files are dragged over them: the attachment and
+  import zones style LiveView's `phx-drop-target-active` class as core's
+  upload zones do, and a lint test requires it on every `phx-drop-target`
+  in `lib/` (#162).
+- The upload zones can be reached with the keyboard: their file inputs are
+  `sr-only` rather than hidden, with a focus ring on the zone, and the
+  import zone is itself the input's label, so a click anywhere on it opens
+  the file dialog.
+- The docs said every shop API write is logged with `via: "api"`; a live
+  session's write carries core's `ctx.via` (`"session"`, `"agent"`, …), and
+  only a key's, a public caller's or an approved operation's is `"api"`.
+- The suite passes against core 3.12.0 again: its header markup, the PDF
+  slide of the preview card (an `<object>` since 3.12.0) and the item-form
+  snapshot had moved. The header and card tests now match on ids and
+  attributes instead of core's class lists, and the snapshot is rewritten
+  with `PKC_UPDATE_SNAPSHOT=1 mix test test/web/extension_slot_test.exs`.
+
 ## 0.51.0 - 2026-11-29
 
 Review: `dev_docs/WEEK_REVIEW_2026-10-27_11-29.md` (the whole range) and
