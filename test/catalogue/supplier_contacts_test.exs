@@ -96,6 +96,19 @@ defmodule PhoenixKitCatalogue.Catalogue.SupplierContactsTest do
       assert stored(s).contact_info == "old text"
     end
 
+    test "malformed contact kinds return changeset errors and leave the list intact" do
+      s = supplier(%{contact_info: "sales@kraana.ee"})
+      original = Catalogue.list_supplier_contacts(s)
+      spec = %{"kind" => %{"value" => "email"}, "value" => "other@kraana.ee"}
+
+      assert {:error, %Ecto.Changeset{} = cs} = Catalogue.add_supplier_contact(s, spec)
+      assert errors_on(cs)[:kind]
+      assert {:error, %Ecto.Changeset{} = cs} = Catalogue.put_supplier_contacts(s, [spec])
+      assert errors_on(cs)[:kind]
+      assert Catalogue.list_supplier_contacts(s) == original
+      assert stored(s).contact_info == s.contact_info
+    end
+
     test "an empty list clears contact_info" do
       s = supplier(%{contact_info: "sales@kraana.ee"})
       {:ok, updated} = Catalogue.put_supplier_contacts(s, [])
@@ -563,6 +576,18 @@ defmodule PhoenixKitCatalogue.Catalogue.SupplierContactsTest do
 
       assert Catalogue.primary_supplier_contacts([]) == %{}
     end
+  end
+
+  test "supplier_contact_summary/1 reads the same keys and primary flags as the setter" do
+    specs = [
+      %{"kind" => "email", "value" => "sales@kraana.ee", "is_primary" => "on"},
+      %{kind: :person, value: "Mari", is_primary: true},
+      %{kind: "email", value: "other@kraana.ee", is_primary: "false"}
+    ]
+
+    assert Catalogue.supplier_contact_summary(specs) == "Mari, sales@kraana.ee"
+    assert {:ok, updated} = Catalogue.put_supplier_contacts(supplier(), specs)
+    assert updated.contact_info == Catalogue.supplier_contact_summary(specs)
   end
 
   test "supplier_contact_summary/1 cuts at the column's 500 characters" do

@@ -14,3 +14,9 @@
 - Added the hour's plural and written-out forms to the import aliases.
 - Logged the supplier's name from the locked row in `supplier.contacts_updated`.
 - Left as documented: a label is read by the alias table when the importing locale differs from the exporting one, and a single value written to `contact_info` of a supplier with primaries of several kinds keeps the others.
+
+## Release recheck for 0.52.1 (2026-12-16)
+
+- **BUG - MEDIUM** — An English import failed to recognize 16 unit labels from Estonian, Russian and Ukrainian exports. The alias table now covers them. New Ukrainian PRO100 materials files use `год.` for hours so they also work outside Ukrainian. Older files with bare `год` still need the importing locale to disambiguate the unit. A test exports, parses and plans all 19 units across every pair of shipped locales.
+- **BUG - MEDIUM** — A nested map as a contact kind raised before validation. Add and replace now return a changeset error and leave stored contacts intact. Summary generation also reads string keys and honors false primary flags.
+- **IMPROVEMENT - MEDIUM** — Only the ambiguous unit requires a translation lookup. The other units use the alias table directly. The activity test now edits contacts through a stale supplier struct after a rename and checks the logged name.

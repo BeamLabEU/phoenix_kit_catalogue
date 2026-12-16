@@ -273,8 +273,6 @@ defmodule PhoenixKitCatalogue.Import.MapperTest do
 
     # Every locale the module ships and every unit, not a hand-kept list of
     # either: a locale or a unit added later is covered the day it lands.
-    # The operator's own locale is asked first (`aliased_unit/1`), so a
-    # label needs no alias to come back under the locale that wrote it.
     test "every unit's label round-trips under each shipped locale" do
       for locale <- shipped_locales(), code <- Item.allowed_units() do
         {label, unit, pro100} =
@@ -322,7 +320,7 @@ defmodule PhoenixKitCatalogue.Import.MapperTest do
               Gettext.with_locale(PhoenixKitCatalogue.Gettext, locale, fn ->
                 Item.unit_label(code)
               end),
-            {:ok, other} <- [table.(label)],
+            {:ok, other} = table.(label),
             other != code do
           {locale, label, code, other}
         end

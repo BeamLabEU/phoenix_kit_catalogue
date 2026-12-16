@@ -24,6 +24,8 @@ defmodule PhoenixKitCatalogue.Export.Pro100 do
   `"76002612"`).
   `price` is formatted to 2 decimal places; nil becomes `"0.00"`.
   `unit` is the abbreviated label from `PhoenixKitCatalogue.Schemas.Item.unit_label/1`.
+  The Ukrainian hour uses `год.` to distinguish it from the Russian year
+  when the file is imported in another language.
   """
 
   @behaviour PhoenixKitCatalogue.Export.Destination
@@ -107,10 +109,19 @@ defmodule PhoenixKitCatalogue.Export.Pro100 do
       @tab,
       service(item, "c5", "1.0"),
       @tab,
-      sanitize(Item.unit_label(item.unit)),
+      sanitize(material_unit(item.unit)),
       @crlf
     ]
   end
+
+  defp material_unit("hour") do
+    case Item.unit_label("hour") do
+      "год" -> "год."
+      label -> label
+    end
+  end
+
+  defp material_unit(unit), do: Item.unit_label(unit)
 
   # Stored PRO100 service column, falling back to the given default when the
   # item was never imported from PRO100.

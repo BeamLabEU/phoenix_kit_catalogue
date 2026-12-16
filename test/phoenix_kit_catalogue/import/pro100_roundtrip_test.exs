@@ -1,7 +1,8 @@
 defmodule PhoenixKitCatalogue.Import.Pro100RoundtripTest do
   use ExUnit.Case, async: true
   alias PhoenixKitCatalogue.Export.Pro100
-  alias PhoenixKitCatalogue.Import.Pro100Parser
+  alias PhoenixKitCatalogue.Import.{Matcher, Pro100Parser, Pro100Plan}
+  alias PhoenixKitCatalogue.Schemas.Item
 
   defp fixture(name),
     do: File.read!(Path.join([__DIR__, "..", "..", "support", "fixtures", "pro100", name]))
@@ -16,6 +17,36 @@ defmodule PhoenixKitCatalogue.Import.Pro100RoundtripTest do
       catalogue: nil,
       data: %{"pro100" => Map.put(row.service, "format", Atom.to_string(row.format))}
     }
+  end
+
+  test "materials keep every unit when a different admin imports the file" do
+    locales = Gettext.known_locales(PhoenixKitCatalogue.Gettext)
+    units = Item.allowed_units()
+
+    items =
+      Enum.with_index(units, 1)
+      |> Enum.map(fn {unit, id} ->
+        %Item{name: unit, sku: Integer.to_string(id), unit: unit, base_price: Decimal.new("1")}
+      end)
+
+    for source <- locales do
+      {_, data, _} =
+        Gettext.with_locale(PhoenixKitCatalogue.Gettext, source, fn ->
+          Pro100.render(:materials, %{items: items, index: 1})
+        end)
+
+      assert {:ok, rows} = Pro100Parser.parse(IO.iodata_to_binary(data), :materials)
+
+      for target <- locales do
+        plan =
+          Gettext.with_locale(PhoenixKitCatalogue.Gettext, target, fn ->
+            Pro100Plan.build(rows, Matcher.index([]), nil)
+          end)
+
+        assert Enum.map(plan.creates, & &1.attrs[:unit]) == units,
+               "Units changed importing #{source} materials in #{target}"
+      end
+    end
   end
 
   test "furniture round-trips byte-identically except the header index" do

@@ -130,15 +130,16 @@ defmodule PhoenixKitCatalogue.Catalogue.SupplierContacts do
   @doc """
   The `contact_info` text a set of contacts stands for: the primaries'
   values in kind order (`SupplierContact.kinds/0`), comma-separated, cut
-  to the column's 500 characters. `nil` when there is no primary.
+  to the column's 500 characters. Accepts contact structs and maps with
+  atom or string keys. Returns `nil` when there is no primary.
   """
   @spec contact_summary([SupplierContact.t() | map()]) :: String.t() | nil
   def contact_summary(contacts) when is_list(contacts) do
     order = SupplierContact.kinds() |> Enum.with_index() |> Map.new()
 
     contacts
-    |> Enum.filter(&field(&1, :is_primary))
-    |> Enum.sort_by(&Map.get(order, field(&1, :kind), map_size(order)))
+    |> Enum.filter(&truthy?(field(&1, :is_primary)))
+    |> Enum.sort_by(&Map.get(order, spec_kind(&1), map_size(order)))
     |> Enum.map(&field(&1, :value))
     |> Enum.reject(&(&1 in [nil, ""]))
     |> case do
@@ -222,24 +223,15 @@ defmodule PhoenixKitCatalogue.Catalogue.SupplierContacts do
     |> Enum.with_index()
     |> Enum.map_reduce(known, fn {spec, index}, left ->
       # A uuid is kept once: a second spec naming it gets a fresh one.
-      kept = keep(spec, left)
-      left = if kept, do: Map.delete(left, kept.uuid), else: left
-      {{spec_attrs(spec, supplier.uuid, index), kept}, left}
+      {kept, left} = Map.pop(left, field(spec, :uuid))
+      attrs = Map.merge(spec_attrs(spec), %{supplier_uuid: supplier.uuid, position: index})
+      {{attrs, kept}, left}
     end)
     |> elem(0)
     |> then(fn pairs ->
       settled = pairs |> Enum.map(&elem(&1, 0)) |> settle.()
       Enum.zip_with(settled, pairs, fn attrs, {_, kept} -> contact_changeset(attrs, kept) end)
     end)
-  end
-
-  # The current row a spec names by uuid, if it names one of THIS
-  # supplier's contacts (any other uuid is ignored: a fresh one is made).
-  defp keep(spec, known) do
-    case atomize(spec)[:uuid] do
-      uuid when is_binary(uuid) -> Map.get(known, uuid)
-      _ -> nil
-    end
   end
 
   defp contact_changeset(attrs, nil), do: SupplierContact.changeset(%SupplierContact{}, attrs)
@@ -255,10 +247,7 @@ defmodule PhoenixKitCatalogue.Catalogue.SupplierContacts do
   @spec add_supplier_contact(Supplier.t(), spec(), keyword()) ::
           {:ok, Supplier.t()} | {:error, Ecto.Changeset.t() | :not_found}
   def add_supplier_contact(%Supplier{} = supplier, attrs, opts \\ []) when is_map(attrs) do
-    new = attrs |> atomize() |> Map.delete(:uuid)
-
-    takes_over? = truthy?(new[:is_primary])
-    kind = to_string(new[:kind])
+    %{kind: kind, is_primary: takes_over?} = new = spec_attrs(attrs)
 
     edit_contacts(
       supplier,
@@ -266,7 +255,7 @@ defmodule PhoenixKitCatalogue.Catalogue.SupplierContacts do
         primary? = takes_over? or not Enum.any?(current, &(&1.kind == kind and &1.is_primary))
 
         Enum.map(current, &step_down(&1, takes_over? and &1.kind == kind)) ++
-          [Map.put(new, :is_primary, primary?)]
+          [%{new | is_primary: primary?}]
       end,
       opts
     )
@@ -495,38 +484,32 @@ defmodule PhoenixKitCatalogue.Catalogue.SupplierContacts do
     settled
   end
 
-  defp spec_attrs(spec, supplier_uuid, index) do
-    spec = atomize(spec)
-
+  defp spec_attrs(spec) do
     %{
-      supplier_uuid: supplier_uuid,
-      kind: spec[:kind] && to_string(spec[:kind]),
-      value: spec[:value],
-      label: spec[:label],
-      is_primary: truthy?(spec[:is_primary]),
-      position: index
+      kind: spec_kind(spec),
+      value: field(spec, :value),
+      label: field(spec, :label),
+      is_primary: truthy?(field(spec, :is_primary))
     }
   end
 
   defp truthy?(value), do: value in [true, "true", "on", "1", 1]
 
-  # A struct is not enumerable: a contact handed back as it was read
-  # (`put_supplier_contacts(s, Enum.reverse(s.contacts))`) raised here.
-  defp atomize(%_{} = struct), do: struct |> Map.from_struct() |> atomize()
-
-  defp atomize(map) do
-    Map.new(map, fn
-      {k, v} when is_binary(k) -> {key(k), v}
-      {k, v} -> {k, v}
-    end)
+  # Read only contact fields, including from structs handed back by a caller.
+  defp field(spec, key) do
+    case spec do
+      %{^key => value} -> value
+      _ -> Map.get(spec, Atom.to_string(key))
+    end
   end
 
-  defp key("kind"), do: :kind
-  defp key("value"), do: :value
-  defp key("label"), do: :label
-  defp key("is_primary"), do: :is_primary
-  defp key("uuid"), do: :uuid
-  defp key(other), do: other
+  # Accept atom kinds, and leave malformed values for the changeset to reject.
+  defp spec_kind(spec) do
+    case field(spec, :kind) do
+      kind when is_atom(kind) and not is_nil(kind) -> Atom.to_string(kind)
+      kind -> kind
+    end
+  end
 
   defp to_spec(%SupplierContact{} = c),
     do: %{uuid: c.uuid, kind: c.kind, value: c.value, label: c.label, is_primary: c.is_primary}
@@ -539,6 +522,4 @@ defmodule PhoenixKitCatalogue.Catalogue.SupplierContacts do
     do: changeset |> Ecto.Changeset.apply_changes() |> comparable()
 
   defp comparable(%SupplierContact{} = c), do: {c.kind, c.value, c.label, c.is_primary}
-
-  defp field(%{} = contact, key), do: Map.get(contact, key)
 end

@@ -648,8 +648,9 @@ defmodule PhoenixKitCatalogue.ActivityLoggingTest do
       )
     end
 
-    test "put_supplier_contacts logs supplier.contacts_updated with actor" do
+    test "put_supplier_contacts logs the actor and the supplier's current name" do
       {:ok, s} = Catalogue.create_supplier(%{name: "S"})
+      {:ok, _renamed} = Catalogue.update_supplier(s, %{name: "Renamed"})
 
       {:ok, _} =
         Catalogue.put_supplier_contacts(
@@ -661,7 +662,7 @@ defmodule PhoenixKitCatalogue.ActivityLoggingTest do
       assert_activity_logged("supplier.contacts_updated",
         resource_uuid: s.uuid,
         actor_uuid: @actor,
-        metadata_has: %{"name" => "S", "before" => 0, "total" => 1}
+        metadata_has: %{"name" => "Renamed", "before" => 0, "total" => 1}
       )
     end
   end

@@ -55,19 +55,31 @@ defmodule PhoenixKitCatalogue.Import.Mapper do
     "pcs" => "piece",
     "pc" => "piece",
     "stk" => "piece",
+    "шт" => "piece",
+    "шт." => "piece",
     "kmpl" => "set",
+    "komplekt" => "set",
+    "комплект" => "set",
+    "компл." => "set",
     "kpl" => "set",
     "set" => "set",
     "kit" => "set",
     "paar" => "pair",
+    "пара" => "pair",
     "pair" => "pair",
     "leht" => "sheet",
+    "лист" => "sheet",
+    "арк." => "sheet",
     "sheet" => "sheet",
     "m2" => "m2",
     "m²" => "m2",
+    "м²" => "m2",
+    "м2" => "m2",
     "sqm" => "m2",
     "m" => "running_meter",
     "jm" => "running_meter",
+    "пог.м" => "running_meter",
+    "пог. м" => "running_meter",
     "cbm" => "m3",
     "rm" => "running_meter",
     "lm" => "running_meter",
@@ -178,11 +190,13 @@ defmodule PhoenixKitCatalogue.Import.Mapper do
     "усл" => "service",
     "усл." => "service",
     "услуга" => "service",
+    "послуга" => "service",
     "service" => "service",
     "leistung" => "service",
     "prestation" => "service",
     "väljasõit" => "visit",
     "выезд" => "visit",
+    "виїзд" => "visit",
     "visit" => "visit",
     "anfahrt" => "visit",
     "déplacement" => "visit",
@@ -199,6 +213,7 @@ defmodule PhoenixKitCatalogue.Import.Mapper do
     "paquet" => "pack",
     "rull" => "roll",
     "рулон" => "roll",
+    "рул." => "roll",
     "roll" => "roll",
     "rolle" => "roll",
     "rouleau" => "roll",
@@ -600,23 +615,19 @@ defmodule PhoenixKitCatalogue.Import.Mapper do
   # macOS and Excel exports write "ä") must meet the composed alias keys.
   defp unit_key(value), do: value |> String.normalize(:nfc) |> String.trim() |> String.downcase()
 
-  # The code a label stands for. The labels of the locale the operator
-  # works in come before the alias table, which knows no language: "год"
-  # is the hour's label in Ukrainian and a year in Russian, and the file
-  # an operator imports is most often one exported under their own locale
-  # (the PRO100 export writes `Item.unit_label/1`). It also means a label
-  # translated later round-trips without an alias of its own.
-  defp aliased_unit(key), do: locale_unit(key) || Map.get(@unit_aliases, key)
-
-  defp locale_unit(key) do
-    Enum.find(Item.allowed_units(), &(unit_key(Item.unit_label(&1)) == key))
+  # Older Ukrainian exports used the same spelling as the Russian year.
+  # Only this label needs a locale lookup. Translating every unit for every
+  # row is expensive on large materials lists.
+  defp aliased_unit("год" = key) do
+    if unit_key(Item.unit_label("hour")) == key, do: "hour", else: @unit_aliases[key]
   end
 
+  defp aliased_unit(key), do: Map.get(@unit_aliases, key)
+
   @doc """
-  Normalizes a unit value using the user-provided unit map, then the unit
-  labels of the current Gettext locale, then the built-in aliases. A label
-  two languages read differently (`"год"`: the Ukrainian hour, the Russian
-  year) is therefore the operator's own language's. Unknown is `"piece"`.
+  Checks the user-provided unit map first, then the aliases and labels
+  from all shipped languages. A bare `"год"` means an hour in Ukrainian
+  and a year in other locales. Unknown values default to `"piece"`.
   """
   @spec normalize_unit(String.t(), map()) :: String.t()
   def normalize_unit(value, unit_map \\ %{}) do
