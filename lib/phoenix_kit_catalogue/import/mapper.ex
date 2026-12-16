@@ -81,6 +81,22 @@ defmodule PhoenixKitCatalogue.Import.Mapper do
     # "piece" — a re-import would otherwise turn every hour into a piece.
     "hour" => "hour",
     "std." => "hour",
+    # The plural and written-out forms, as the newer time units below have
+    # them. "год." with its full stop is the Ukrainian hour; the bare "год"
+    # is the Russian year here and the hour only under the Ukrainian locale
+    # (see `aliased_unit/1`).
+    "hours" => "hour",
+    "tunnid" => "hour",
+    "часа" => "hour",
+    "часов" => "hour",
+    "stunde" => "hour",
+    "stunden" => "hour",
+    "heure" => "hour",
+    "heures" => "hour",
+    "год." => "hour",
+    "година" => "hour",
+    "години" => "hour",
+    "годин" => "hour",
     # Time units. The codes and their labels in every locale the module
     # ships, so an exported "day"/"päev"/"Wo." comes back as itself, plus
     # the common plural and abbreviated forms a supplier's sheet uses
@@ -584,8 +600,23 @@ defmodule PhoenixKitCatalogue.Import.Mapper do
   # macOS and Excel exports write "ä") must meet the composed alias keys.
   defp unit_key(value), do: value |> String.normalize(:nfc) |> String.trim() |> String.downcase()
 
+  # The code a label stands for. The labels of the locale the operator
+  # works in come before the alias table, which knows no language: "год"
+  # is the hour's label in Ukrainian and a year in Russian, and the file
+  # an operator imports is most often one exported under their own locale
+  # (the PRO100 export writes `Item.unit_label/1`). It also means a label
+  # translated later round-trips without an alias of its own.
+  defp aliased_unit(key), do: locale_unit(key) || Map.get(@unit_aliases, key)
+
+  defp locale_unit(key) do
+    Enum.find(Item.allowed_units(), &(unit_key(Item.unit_label(&1)) == key))
+  end
+
   @doc """
-  Normalizes a unit value using the user-provided unit map and built-in aliases.
+  Normalizes a unit value using the user-provided unit map, then the unit
+  labels of the current Gettext locale, then the built-in aliases. A label
+  two languages read differently (`"год"`: the Ukrainian hour, the Russian
+  year) is therefore the operator's own language's. Unknown is `"piece"`.
   """
   @spec normalize_unit(String.t(), map()) :: String.t()
   def normalize_unit(value, unit_map \\ %{}) do
@@ -594,8 +625,7 @@ defmodule PhoenixKitCatalogue.Import.Mapper do
     cond do
       Map.has_key?(unit_map, value) -> unit_map[value]
       Map.has_key?(unit_map, normalized) -> unit_map[normalized]
-      Map.has_key?(@unit_aliases, normalized) -> @unit_aliases[normalized]
-      true -> "piece"
+      true -> aliased_unit(normalized) || "piece"
     end
   end
 
@@ -617,7 +647,7 @@ defmodule PhoenixKitCatalogue.Import.Mapper do
   """
   @spec resolve_pro100_unit(String.t() | nil) :: {:ok, String.t()} | :unknown
   def resolve_pro100_unit(label) when is_binary(label) do
-    case Map.get(@unit_aliases, unit_key(label)) do
+    case aliased_unit(unit_key(label)) do
       nil -> :unknown
       unit -> {:ok, unit}
     end
@@ -906,8 +936,7 @@ defmodule PhoenixKitCatalogue.Import.Mapper do
     normalized = unit_key(value)
 
     unit =
-      Map.get(unit_map, value) || Map.get(unit_map, normalized) ||
-        Map.get(@unit_aliases, normalized)
+      Map.get(unit_map, value) || Map.get(unit_map, normalized) || aliased_unit(normalized)
 
     if unit in Item.allowed_units(),
       do: supplier_term(acc, :supplier_cost_unit, unit),

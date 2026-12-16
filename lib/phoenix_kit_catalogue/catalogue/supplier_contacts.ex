@@ -72,9 +72,11 @@ defmodule PhoenixKitCatalogue.Catalogue.SupplierContacts do
 
   @typedoc """
   One contact as a caller hands it to `put_supplier_contacts/3`: `:kind`,
-  `:value`, optional `:label` and `:is_primary`. Atom or string keys.
+  `:value`, optional `:label` and `:is_primary`. Atom or string keys, or a
+  `SupplierContact` as `list_supplier_contacts/1` returned it (so a list
+  can be read, reordered and put back; each keeps its uuid).
   """
-  @type spec :: map()
+  @type spec :: map() | SupplierContact.t()
 
   @doc "A supplier's contacts, in their order."
   @spec list_supplier_contacts(Supplier.t() | Ecto.UUID.t() | nil) :: [SupplierContact.t()]
@@ -421,7 +423,8 @@ defmodule PhoenixKitCatalogue.Catalogue.SupplierContacts do
           resource_type: "supplier",
           resource_uuid: supplier.uuid,
           metadata: %{
-            "name" => supplier.name,
+            # The row as locked, not the caller's copy, which may predate a rename.
+            "name" => updated.name,
             "before" => before,
             "total" => length(updated.contacts)
           }
@@ -506,6 +509,10 @@ defmodule PhoenixKitCatalogue.Catalogue.SupplierContacts do
   end
 
   defp truthy?(value), do: value in [true, "true", "on", "1", 1]
+
+  # A struct is not enumerable: a contact handed back as it was read
+  # (`put_supplier_contacts(s, Enum.reverse(s.contacts))`) raised here.
+  defp atomize(%_{} = struct), do: struct |> Map.from_struct() |> atomize()
 
   defp atomize(map) do
     Map.new(map, fn

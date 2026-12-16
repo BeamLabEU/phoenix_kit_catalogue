@@ -868,7 +868,11 @@ Pointers, not docs — the moduledocs are the contract.
   not saved: the mapping and confirm steps warn before the import
   (`ImportLive.orphan_supplier_values/2`, never blocking), and the result
   counts the rows (`supplier_values_skipped`) for the report. A cost unit
-  is never coerced to `piece` the way an item's unit is. `Mapper`'s `@exact_headers` is tried before
+  is never coerced to `piece` the way an item's unit is. A unit label is
+  read as the operator's Gettext locale labels it before the language-blind
+  alias table (`Mapper.aliased_unit/1`): `год` is the Ukrainian hour and the
+  Russian year, and a translation or alias that makes a second such clash
+  fails `test/import/mapper_test.exs`. `Mapper`'s `@exact_headers` is tried before
   the substring patterns and holds the export's own keys, so an exported
   file maps itself.
 - **Export** — `PhoenixKitCatalogue.Export.build/1` with a

@@ -396,6 +396,31 @@ defmodule PhoenixKitCatalogue.Catalogue.SupplierContactsTest do
       assert Enum.map(updated.contacts, & &1.uuid) == [primary.uuid, third.uuid, second.uuid]
     end
 
+    # What `list_supplier_contacts/1` returns is what a caller has in hand:
+    # reading the list, changing it and putting it back must not need a
+    # conversion to plain maps first (it raised Protocol.UndefinedError).
+    test "contacts handed back as they were read keep their uuids" do
+      {:ok, s} =
+        Catalogue.put_supplier_contacts(supplier(), [
+          %{kind: "email", value: "sales@kraana.ee"},
+          %{kind: "phone", value: "+372 5555 5555", label: "Office"}
+        ])
+
+      [email, phone] = Catalogue.list_supplier_contacts(s)
+
+      assert {:ok, same} = Catalogue.put_supplier_contacts(s, [email, phone])
+      assert Enum.map(same.contacts, & &1.uuid) == [email.uuid, phone.uuid]
+
+      assert {:ok, swapped} = Catalogue.put_supplier_contacts(s, [phone, email])
+      assert Enum.map(swapped.contacts, & &1.uuid) == [phone.uuid, email.uuid]
+      assert [%{label: "Office", is_primary: true}, %{is_primary: true}] = swapped.contacts
+
+      assert {:ok, added} =
+               Catalogue.add_supplier_contact(s, %SupplierContact{kind: "url", value: "kraana.ee"})
+
+      assert [_, _, %{kind: "url", value: "kraana.ee", is_primary: true}] = added.contacts
+    end
+
     test "two specs naming the same uuid: the second gets a fresh one" do
       s = supplier(%{contact_info: "sales@kraana.ee"})
       [c] = Catalogue.list_supplier_contacts(s)

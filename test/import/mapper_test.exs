@@ -136,6 +136,12 @@ defmodule PhoenixKitCatalogue.Import.MapperTest do
     end
   end
 
+  # The locales with a catalogue under priv/gettext.
+  defp shipped_locales do
+    dir = Application.app_dir(:phoenix_kit_catalogue, "priv/gettext")
+    for name <- File.ls!(dir), File.dir?(Path.join(dir, name)), do: name
+  end
+
   describe "normalize_unit/2" do
     test "maps Estonian TK to piece" do
       assert Mapper.normalize_unit("TK") == "piece"
@@ -265,16 +271,85 @@ defmodule PhoenixKitCatalogue.Import.MapperTest do
       end
     end
 
-    test "translated labels of the new units round-trip" do
-      for locale <- ~w(et ru de fr),
-          code <- ~w(hour day week month year service visit km pack roll kg litre m3) do
-        label =
+    # Every locale the module ships and every unit, not a hand-kept list of
+    # either: a locale or a unit added later is covered the day it lands.
+    # The operator's own locale is asked first (`aliased_unit/1`), so a
+    # label needs no alias to come back under the locale that wrote it.
+    test "every unit's label round-trips under each shipped locale" do
+      for locale <- shipped_locales(), code <- Item.allowed_units() do
+        {label, unit, pro100} =
           Gettext.with_locale(PhoenixKitCatalogue.Gettext, locale, fn ->
-            Item.unit_label(code)
+            label = Item.unit_label(code)
+            {label, Mapper.normalize_unit(label), Mapper.resolve_pro100_unit(label)}
           end)
 
-        assert Mapper.normalize_unit(label) == code,
-               "#{locale} label #{inspect(label)} for #{code} became #{inspect(Mapper.normalize_unit(label))}"
+        assert unit == code,
+               "#{locale} label #{inspect(label)} for #{code} became #{inspect(unit)}"
+
+        assert pro100 == {:ok, code}
+      end
+    end
+
+    # "год" is the hour's label in Ukrainian and a year in Russian. The
+    # alias table knows no language, so the locale decides: an hourly
+    # price must not come back from a Ukrainian export as a yearly one.
+    test "a label two languages read differently is the operator's own" do
+      uk = fn fun -> Gettext.with_locale(PhoenixKitCatalogue.Gettext, "uk", fun) end
+      ru = fn fun -> Gettext.with_locale(PhoenixKitCatalogue.Gettext, "ru", fun) end
+
+      assert uk.(fn -> Mapper.normalize_unit("год") end) == "hour"
+      assert uk.(fn -> Mapper.resolve_pro100_unit("Год") end) == {:ok, "hour"}
+      assert ru.(fn -> Mapper.normalize_unit("год") end) == "year"
+      assert ru.(fn -> Mapper.resolve_pro100_unit("год") end) == {:ok, "year"}
+      # No locale to go by: the table's answer, the Russian reading.
+      assert Mapper.normalize_unit("год") == "year"
+    end
+
+    # The same clash for any other label would change what an import reads
+    # depending on who runs it: it must be a decision, not an accident of
+    # a new translation.
+    test "the Ukrainian hour is the only label the alias table reads differently" do
+      table = fn label ->
+        Gettext.with_locale(PhoenixKitCatalogue.Gettext, "en", fn ->
+          Mapper.resolve_pro100_unit(label)
+        end)
+      end
+
+      clashes =
+        for locale <- shipped_locales(),
+            code <- Item.allowed_units(),
+            label =
+              Gettext.with_locale(PhoenixKitCatalogue.Gettext, locale, fn ->
+                Item.unit_label(code)
+              end),
+            {:ok, other} <- [table.(label)],
+            other != code do
+          {locale, label, code, other}
+        end
+
+      assert clashes == [{"uk", "год", "hour", "year"}]
+    end
+
+    test "the cost unit of a supplier row follows the locale too" do
+      mappings = [
+        %{column_index: 0, header: "Name", target: :name},
+        %{column_index: 1, header: "Cost unit", target: :supplier_cost_unit}
+      ]
+
+      plan = fn locale ->
+        Gettext.with_locale(PhoenixKitCatalogue.Gettext, locale, fn ->
+          Mapper.build_import_plan(mappings, [["Paigaldus", "год"]])
+        end)
+      end
+
+      assert [%{_supplier_terms: %{"cost_unit" => "hour"}}] = plan.("uk").items
+      assert [%{_supplier_terms: %{"cost_unit" => "year"}}] = plan.("ru").items
+    end
+
+    test "the hour has the plural and written-out forms the other time units have" do
+      for label <-
+            ~w(hours Tunnid часа часов Stunde Stunden heure Heures год. Година години годин) do
+        assert Mapper.normalize_unit(label) == "hour", "#{inspect(label)} is not an hour"
       end
     end
   end

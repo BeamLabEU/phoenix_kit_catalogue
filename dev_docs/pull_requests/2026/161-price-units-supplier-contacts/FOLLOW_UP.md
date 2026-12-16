@@ -5,3 +5,12 @@
 - Read both the supplier and its ordered contacts under the same transaction lock for changed and unchanged results.
 - Added both year aliases and covered them in the importer tests.
 - Restored the dimensions fields in the form fixture and normalized the optional core admin attribute in the snapshot comparison.
+
+## After the Claude review (2026-12-16)
+
+- Read a unit label in the operator's locale before the alias table, so the Ukrainian hour label no longer imports as a year. Tests cover both locales, the PRO100 resolver and the supplier cost unit.
+- Accepted `SupplierContact` structs as contact specs. A regression test puts a read list back, reordered, and adds a struct.
+- Ran the label round-trip test over every shipped locale and every unit, and pinned the Ukrainian hour as the only label the alias table reads differently.
+- Added the hour's plural and written-out forms to the import aliases.
+- Logged the supplier's name from the locked row in `supplier.contacts_updated`.
+- Left as documented: a label is read by the alias table when the importing locale differs from the exporting one, and a single value written to `contact_info` of a supplier with primaries of several kinds keeps the others.
