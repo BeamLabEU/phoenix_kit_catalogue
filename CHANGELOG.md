@@ -1,3 +1,28 @@
+## 0.52.1 - 2026-12-16
+
+The PhoenixKit requirement stays at `>= 3.12.0 and < 4.0.0`. No catalogue
+migration is needed.
+
+### Fixed
+
+- PRO100 materials files now preserve all 19 units across the six shipped
+  languages. New Ukrainian exports use `год.` for hours. When importing
+  older files with bare `год`, use the Ukrainian locale for hours. Other
+  locales interpret it as the Russian word for year.
+- Universal imports recognize more translated unit labels and plural
+  forms of hour, including for supplier costs. Explicit mappings still
+  take precedence. Only the ambiguous `год` needs a translation lookup.
+- Supplier contact lists can be read, reordered and saved as
+  `SupplierContact` structs while retaining their UUIDs. Invalid contact
+  kinds return changeset errors. Contact summaries accept string keys and
+  exclude contacts marked `"false"`. The activity log uses the supplier's
+  current name even when the caller holds an older copy.
+
+### Changed
+
+- Refreshed the development and test lockfile, including PhoenixKit AI
+  0.33.0, Phoenix 1.8.19 and LiveView 1.2.18.
+
 ## 0.52.0 - 2026-12-12
 
 Review: `dev_docs/pull_requests/2026/162-drop-zone-highlight/`.
