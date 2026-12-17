@@ -196,8 +196,8 @@ defmodule PhoenixKitCatalogue.Catalogue.PdfLibrary do
     end
   end
 
-  # Cross-user content dedup: hash the tmp file ourselves, look it up
-  # by `file_checksum`, reuse if a non-trashed row already exists.
+  # Content dedup across uploaders: hash the tmp file ourselves and reuse
+  # a live file row that already holds these bytes (`reusable_file/2`).
   # Otherwise hand off to `Storage.store_file/2` with the actor as
   # `user_uuid` (core requires it NOT NULL).
   #
@@ -213,7 +213,7 @@ defmodule PhoenixKitCatalogue.Catalogue.PdfLibrary do
   defp store_via_core(tmp_path, filename, byte_size, actor_uuid) do
     file_checksum = sha256_file(tmp_path)
 
-    case existing_active_file(file_checksum) do
+    case reusable_file(file_checksum, actor_uuid) do
       %{} = file ->
         {:ok, file, :existing}
 
@@ -224,9 +224,36 @@ defmodule PhoenixKitCatalogue.Catalogue.PdfLibrary do
                size_bytes: byte_size,
                user_uuid: actor_uuid
              ) do
+          # Core's per-uploader dedup answers with the uploader's own row
+          # whatever its status, the trash included.
+          {:ok, %{status: "trashed"} = file} -> revive_trashed_file(file, actor_uuid)
           {:ok, %{} = file} -> {:ok, attach_to_pdf_library_folder(file, actor_uuid), :new}
           {:error, reason} -> {:error, {:storage_failed, reason}}
         end
+    end
+  end
+
+  # The uploader's own copy of these bytes sits in the trash — where
+  # deleting the library's last entry for a file puts it. Pointing a new
+  # library entry at it as it is would hand the entry to core's
+  # `PruneTrashJob`, which deletes the file and, by cascade, the entry's
+  # extraction and pages. The bytes are being uploaded again, so the row
+  # comes back, into the library's folder like a new file.
+  defp revive_trashed_file(file, actor_uuid) do
+    case Storage.restore_file_into(file, nil) do
+      {:ok, restored} ->
+        {:ok, attach_to_pdf_library_folder(restored, actor_uuid), :existing}
+
+      # Restored by someone else since `store_file` read it: it is live,
+      # and keeps the home they gave it.
+      {:error, :not_trashed} ->
+        case Storage.get_file(file.uuid) do
+          %{status: status} = live when status != "trashed" -> {:ok, live, :existing}
+          _ -> {:error, {:storage_failed, :not_trashed}}
+        end
+
+      {:error, reason} ->
+        {:error, {:storage_failed, reason}}
     end
   end
 
@@ -255,11 +282,35 @@ defmodule PhoenixKitCatalogue.Catalogue.PdfLibrary do
     end
   end
 
-  defp existing_active_file(file_checksum) do
-    case Storage.get_file_by_checksum(file_checksum) do
-      %PhoenixKit.Modules.Storage.File{status: status} = file when status != "trashed" -> file
-      _ -> nil
-    end
+  # The live file row to reuse for these bytes, or nil.
+  #
+  # Core de-duplicates per uploader, so one checksum can be on several
+  # rows: the same PDF added by two people, or uploaded again by someone
+  # else while the first row sits in the trash. Core's
+  # `Storage.get_file_by_checksum/1` is a `get_by` and raises on the
+  # second row — every later upload of that content then failed. So this
+  # picks one, in a fixed order: a file the library already has an entry
+  # for, then the uploader's own, then the oldest.
+  #
+  # Never a row of a user's or a private library: core's lookup reads
+  # every library, and a library entry on such a file would show it to
+  # people its library does not.
+  defp reusable_file(file_checksum, actor_uuid) do
+    in_library = from(p in Pdf, where: p.file_uuid == parent_as(:file).uuid, select: 1)
+
+    from(f in PhoenixKit.Modules.Storage.File,
+      as: :file,
+      where: f.file_checksum == ^file_checksum and f.status != "trashed",
+      order_by: [
+        desc: exists(in_library),
+        desc: f.user_uuid == ^actor_uuid,
+        asc: f.inserted_at,
+        asc: f.uuid
+      ],
+      limit: 1
+    )
+    |> Storage.Libraries.exclude_user_libraries()
+    |> repo().one()
   end
 
   defp sha256_file(path) do

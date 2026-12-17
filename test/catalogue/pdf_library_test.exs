@@ -60,13 +60,15 @@ defmodule PhoenixKitCatalogue.Catalogue.PdfLibraryTest do
     file_uuid
   end
 
-  defp ensure_user_uuid do
+  defp ensure_user_uuid(
+         fixed_uuid \\ "019dffff-ffff-7fff-bfff-ffffffffffff",
+         email \\ "pdf-library-test@example.com"
+       ) do
     # Insert a minimal user via raw SQL so we don't trip
     # `register_user`'s rate-limiter (Hammer ETS isn't started in this
     # test env, see error trace at `RateLimiter.check_rate_limit/3`).
     # Reuses a single fixed UUID across the test file so duplicate
     # inserts no-op via ON CONFLICT.
-    fixed_uuid = "019dffff-ffff-7fff-bfff-ffffffffffff"
 
     SQL.query!(
       Repo,
@@ -78,7 +80,7 @@ defmodule PhoenixKitCatalogue.Catalogue.PdfLibraryTest do
       """,
       [
         Ecto.UUID.dump!(fixed_uuid),
-        "pdf-library-test@example.com",
+        email,
         # Bcrypt hash placeholder — never validated since tests never log in.
         "$2b$12$0000000000000000000000000000000000000000000000000000."
       ]
@@ -724,6 +726,120 @@ defmodule PhoenixKitCatalogue.Catalogue.PdfLibraryTest do
       assert pdf.file_uuid == existing_uuid
       assert Storage.get_file(existing_uuid).folder_uuid == elsewhere.uuid
     end
+  end
+
+  describe "create_pdf_from_upload/3 — content that file rows already hold" do
+    setup do
+      MediaHooks.without_hooks()
+      dir = Path.join(System.tmp_dir!(), "catalogue-pdf-#{UUIDv7.generate()}")
+      File.mkdir!(dir)
+      on_exit(fn -> File.rm_rf!(dir) end)
+
+      local = from(b in Storage.Bucket, where: b.provider == "local")
+      {count, _} = Repo.update_all(local, set: [endpoint: Path.join(dir, "media")])
+      assert count > 0
+
+      content = "shared content #{System.unique_integer([:positive])}"
+      tmp = Path.join(dir, "upload.pdf")
+      File.write!(tmp, content)
+
+      %{tmp: tmp, checksum: :crypto.hash(:sha256, content) |> Base.encode16(case: :lower)}
+    end
+
+    # Core de-duplicates per uploader, so the same bytes added by two people
+    # are two file rows with one checksum.
+    test "two file rows sharing the checksum do not fail the upload", ctx do
+      user_uuid = ensure_user_uuid()
+      other_uuid = other_user_uuid()
+      mine = insert_file!(user_uuid: user_uuid, file_checksum: ctx.checksum)
+      _theirs = insert_file!(user_uuid: other_uuid, file_checksum: ctx.checksum)
+
+      assert {:ok, pdf} =
+               PdfLibrary.create_pdf_from_upload(ctx.tmp, "twice.pdf", actor_uuid: user_uuid)
+
+      assert pdf.file_uuid == mine
+    end
+
+    # Core's checksum lookup reads every library. A library entry on a file
+    # of a private one would show it to people its library does not.
+    test "a file of a private library is not taken into the PDF library", ctx do
+      user_uuid = ensure_user_uuid()
+
+      {:ok, library} =
+        Storage.Libraries.create_system_library(
+          %{"name" => "Pdf test hidden", "slug" => "pdf-test-hidden"},
+          hidden: true,
+          audit: false
+        )
+
+      private = insert_file!(user_uuid: other_user_uuid(), file_checksum: ctx.checksum)
+
+      {1, _} =
+        Repo.update_all(from(f in Storage.File, where: f.uuid == ^private),
+          set: [library_uuid: library.uuid]
+        )
+
+      assert {:ok, pdf} =
+               PdfLibrary.create_pdf_from_upload(ctx.tmp, "mine.pdf", actor_uuid: user_uuid)
+
+      assert pdf.file_uuid != private
+      assert Storage.get_file(pdf.file_uuid).library_uuid != library.uuid
+    end
+
+    test "a second upload reuses the file the library already holds", ctx do
+      user_uuid = ensure_user_uuid()
+      other_uuid = other_user_uuid()
+
+      assert {:ok, first} =
+               PdfLibrary.create_pdf_from_upload(ctx.tmp, "one.pdf", actor_uuid: user_uuid)
+
+      assert {:ok, second} =
+               PdfLibrary.create_pdf_from_upload(ctx.tmp, "two.pdf", actor_uuid: other_uuid)
+
+      assert second.file_uuid == first.file_uuid
+      assert second.uuid != first.uuid
+    end
+
+    test "an upload after the library's last entry was deleted gets a live file", ctx do
+      user_uuid = ensure_user_uuid()
+
+      assert {:ok, first} =
+               PdfLibrary.create_pdf_from_upload(ctx.tmp, "one.pdf", actor_uuid: user_uuid)
+
+      {:ok, _} = Catalogue.permanently_delete_pdf(first, actor_uuid: user_uuid)
+      assert %{status: "trashed"} = Storage.get_file(first.file_uuid)
+
+      assert {:ok, again} =
+               PdfLibrary.create_pdf_from_upload(ctx.tmp, "again.pdf", actor_uuid: user_uuid)
+
+      assert %{status: "active"} = Storage.get_file(again.file_uuid)
+    end
+
+    test "and so does someone else's upload of it, with the trashed row still there", ctx do
+      user_uuid = ensure_user_uuid()
+      other_uuid = other_user_uuid()
+
+      assert {:ok, first} =
+               PdfLibrary.create_pdf_from_upload(ctx.tmp, "one.pdf", actor_uuid: user_uuid)
+
+      {:ok, _} = Catalogue.permanently_delete_pdf(first, actor_uuid: user_uuid)
+
+      assert {:ok, second} =
+               PdfLibrary.create_pdf_from_upload(ctx.tmp, "two.pdf", actor_uuid: other_uuid)
+
+      assert %{status: "active"} = Storage.get_file(second.file_uuid)
+
+      # Two rows hold the checksum now (one trashed, one live): the next
+      # upload must still go through.
+      assert {:ok, third} =
+               PdfLibrary.create_pdf_from_upload(ctx.tmp, "three.pdf", actor_uuid: user_uuid)
+
+      assert %{status: "active"} = Storage.get_file(third.file_uuid)
+    end
+  end
+
+  defp other_user_uuid do
+    ensure_user_uuid("019dffff-ffff-7fff-bfff-fffffffffffe", "pdf-library-other@example.com")
   end
 
   defp backdate_extraction!(file_uuid, seconds) do
