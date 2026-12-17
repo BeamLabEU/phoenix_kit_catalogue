@@ -4046,6 +4046,9 @@ msgstr "Ohne Lieferant zugeordnet: %{columns}. Diese Werte werden nicht importie
 msgid "Rows whose supplier values were skipped (no supplier): %{count}"
 msgstr "Zeilen, deren Lieferantenwerte übersprungen wurden (kein Lieferant): %{count}"
 
+msgid "Rows whose supplier could not be saved: %{count}"
+msgstr "Zeilen, deren Lieferant nicht gespeichert werden konnte: %{count}"
+
 msgid "day"
 msgstr "Tag"
 

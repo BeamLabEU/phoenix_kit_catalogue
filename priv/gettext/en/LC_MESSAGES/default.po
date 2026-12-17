@@ -4046,6 +4046,9 @@ msgstr "Mapped without a supplier: %{columns}. These values will not be imported
 msgid "Rows whose supplier values were skipped (no supplier): %{count}"
 msgstr "Rows whose supplier values were skipped (no supplier): %{count}"
 
+msgid "Rows whose supplier could not be saved: %{count}"
+msgstr "Rows whose supplier could not be saved: %{count}"
+
 msgid "day"
 msgstr ""
 

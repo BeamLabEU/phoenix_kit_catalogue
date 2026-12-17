@@ -113,11 +113,20 @@ defmodule PhoenixKitCatalogue.Web.ImportLiveWizardTest do
       send(
         view.pid,
         {:import_result,
-         %{created: 3, errors: [], categories_created: 0, supplier_values_skipped: 2}}
+         %{
+           created: 3,
+           errors: [],
+           categories_created: 0,
+           supplier_values_skipped: 2,
+           supplier_rows_failed: 1
+         }}
       )
 
       assert view |> element("#import-supplier-values-skipped") |> render() =~
                "Rows whose supplier values were skipped (no supplier): 2"
+
+      assert view |> element("#import-supplier-rows-failed") |> render() =~
+               "Rows whose supplier could not be saved: 1"
     end
 
     test "the size and supplier-row targets can be picked for a column",

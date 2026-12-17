@@ -4052,6 +4052,9 @@ msgstr ""
 msgid "Rows whose supplier values were skipped (no supplier): %{count}"
 msgstr ""
 
+msgid "Rows whose supplier could not be saved: %{count}"
+msgstr ""
+
 msgid "day"
 msgstr ""
 

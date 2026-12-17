@@ -4060,6 +4060,9 @@ msgstr "Зіставлено без постачальника: %{columns}. Ці
 msgid "Rows whose supplier values were skipped (no supplier): %{count}"
 msgstr "Рядків, де значення постачальника пропущено (немає постачальника): %{count}"
 
+msgid "Rows whose supplier could not be saved: %{count}"
+msgstr "Рядків, де постачальника не вдалося зберегти: %{count}"
+
 msgid "day"
 msgstr "день"
 

@@ -1520,7 +1520,8 @@ defmodule PhoenixKitCatalogue.Web.ImportLive do
                  manufacturer_supplier_links_created: 0,
                  dependencies_linked: 0,
                  dependencies_unresolved: [],
-                 supplier_values_skipped: 0
+                 supplier_values_skipped: 0,
+                 supplier_rows_failed: 0
                }}
             )
 
@@ -2810,6 +2811,18 @@ defmodule PhoenixKitCatalogue.Web.ImportLive do
           </p>
         </div>
 
+        <%!-- The items imported; the row linking each to its supplier did not save. --%>
+        <div
+          :if={@import_result && Map.get(@import_result, :supplier_rows_failed, 0) > 0}
+          id="import-supplier-rows-failed"
+          class="alert alert-warning max-w-md"
+        >
+          <.icon name="hero-exclamation-triangle" class="w-5 h-5 shrink-0" />
+          <p class="text-sm">
+            {Gettext.gettext(PhoenixKitCatalogue.Gettext, "Rows whose supplier could not be saved: %{count}", count: @import_result.supplier_rows_failed)}
+          </p>
+        </div>
+
         <div :if={@import_result && @import_result.errors != []} class="alert alert-error max-w-md">
           <div class="text-sm">
             <p :for={{row_idx, reason} <- Enum.take(@import_result.errors, 10)}>
@@ -3484,6 +3497,7 @@ defmodule PhoenixKitCatalogue.Web.ImportLive do
       "dependencies_linked" => count_field(result, :dependencies_linked),
       "dependencies_unresolved" => length(result[:dependencies_unresolved] || []),
       "supplier_values_skipped" => count_field(result, :supplier_values_skipped),
+      "supplier_rows_failed" => count_field(result, :supplier_rows_failed),
       "errors" => length(result[:errors] || [])
     })
   end

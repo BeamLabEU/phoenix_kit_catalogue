@@ -1520,6 +1520,7 @@ defmodule PhoenixKitCatalogue.GettextTest do
   @v7_strings [
     "Mapped without a supplier: %{columns}. These values will not be imported. Map a supplier column or choose a supplier.",
     "Rows whose supplier values were skipped (no supplier): %{count}",
+    "Rows whose supplier could not be saved: %{count}",
     "Unknown unit.",
     "The item has no dimensions to convert this unit with.",
     "The item has no pack size.",

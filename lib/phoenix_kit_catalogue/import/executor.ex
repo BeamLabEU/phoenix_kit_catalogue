@@ -24,6 +24,7 @@ defmodule PhoenixKitCatalogue.Import.Executor do
           manufacturer_supplier_links_created: non_neg_integer(),
           dependencies_linked: non_neg_integer(),
           supplier_values_skipped: non_neg_integer(),
+          supplier_rows_failed: non_neg_integer(),
           dependencies_unresolved: [
             {non_neg_integer(), String.t(), :not_found | :ambiguous | :not_saved}
           ]
@@ -133,14 +134,14 @@ defmodule PhoenixKitCatalogue.Import.Executor do
     # Phase 2: Create items, accumulating M:N link pairs along the way
     supplier_names = supplier_names(supplier_lookup, fixed_supplier_uuid)
     total = length(import_plan.items)
-    initial_acc = {{0, [], MapSet.new(), MapSet.new()}, [], 0}
+    initial_acc = {{0, [], MapSet.new(), MapSet.new()}, [], {0, 0}}
 
     {{created, errors, link_pairs, manufacturers_touched}, pending_dependencies,
-     supplier_values_skipped} =
+     {supplier_values_skipped, supplier_rows_failed}} =
       import_plan.items
       |> Enum.with_index(1)
       |> Enum.reduce(initial_acc, fn {item_attrs, idx},
-                                     {{cr, errs, pairs, mfrs}, pending, skipped} ->
+                                     {{cr, errs, pairs, mfrs}, pending, supplier_losses} ->
         {mfr_ref, attrs} =
           item_attrs
           |> resolve_manufacturer(manufacturer_lookup, fixed_manufacturer_uuid)
@@ -165,11 +166,13 @@ defmodule PhoenixKitCatalogue.Import.Executor do
         # attaches to the ITEM. That reference is federated, so it takes a
         # CRM party; the manufacturer M:N table below cannot.
         # `:skipped`: the row had supplier values and no supplier to hold
-        # them. Counted, so the report can say so.
-        skipped =
+        # them. `:failed`: it had a supplier, and the row linking it to the
+        # item did not save. Either way the item is in and its supplier
+        # values are not: both are counted, so the report can say so.
+        supplier_losses =
           result
           |> attach_supplier(sup_ref, supplier_names, supplier_terms, activity_opts)
-          |> count_skipped(skipped)
+          |> count_supplier_loss(supplier_losses)
 
         maybe_notify(notify_pid, {:import_progress, idx, total})
 
@@ -180,7 +183,7 @@ defmodule PhoenixKitCatalogue.Import.Executor do
           end
 
         {accumulate_item_result(result, {cr, errs, pairs, mfrs}, idx, mfr_ref, sup_ref), pending,
-         skipped}
+         supplier_losses}
       end)
 
     # Phase 3: M:N links. A fixed supplier (existing/create mode) gets
@@ -203,7 +206,8 @@ defmodule PhoenixKitCatalogue.Import.Executor do
       manufacturer_supplier_links_created: links_created,
       dependencies_linked: dependencies_linked,
       dependencies_unresolved: dependencies_unresolved,
-      supplier_values_skipped: supplier_values_skipped
+      supplier_values_skipped: supplier_values_skipped,
+      supplier_rows_failed: supplier_rows_failed
     }
 
     # Roll-up broadcast: per-row events were suppressed via
@@ -555,8 +559,9 @@ defmodule PhoenixKitCatalogue.Import.Executor do
     |> Map.put(:manufacturer_source, source)
   end
 
-  defp count_skipped(:skipped, count), do: count + 1
-  defp count_skipped(:ok, count), do: count
+  defp count_supplier_loss(:skipped, {skipped, failed}), do: {skipped + 1, failed}
+  defp count_supplier_loss(:failed, {skipped, failed}), do: {skipped, failed + 1}
+  defp count_supplier_loss(:ok, losses), do: losses
 
   # One junction row per imported item/supplier pair. `create/2` refuses a
   # second CURRENT row for a pair, which is exactly right here: a file
@@ -567,7 +572,9 @@ defmodule PhoenixKitCatalogue.Import.Executor do
   # `ItemSupplierInfo`). They need a supplier to hang on: a row with terms
   # and no supplier — no column, a blank cell, no fixed supplier — writes
   # none of them and answers `:skipped`; the result counts those rows
-  # (`supplier_values_skipped`) and the log names the item.
+  # (`supplier_values_skipped`) and the log names the item. A row with a
+  # supplier whose link does not save answers `:failed`
+  # (`supplier_rows_failed`): the item stays, without that supplier.
   defp attach_supplier(result, supplier_ref, names, terms, activity_opts)
 
   defp attach_supplier(
@@ -597,8 +604,11 @@ defmodule PhoenixKitCatalogue.Import.Executor do
         :ok
 
       {:error, reason} ->
-        Logger.warning("Import: could not attach supplier to item: #{inspect(reason)}")
-        :ok
+        Logger.warning(
+          "Import: could not attach supplier to item #{item_uuid}: #{inspect(reason)}"
+        )
+
+        :failed
     end
   end
 

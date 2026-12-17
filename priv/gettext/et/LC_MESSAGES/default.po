@@ -4046,6 +4046,9 @@ msgstr "Vastendatud ilma tarnijata: %{columns}. Neid väärtusi ei impordita. Va
 msgid "Rows whose supplier values were skipped (no supplier): %{count}"
 msgstr "Read, mille tarnija väärtused jäeti vahele (tarnija puudub): %{count}"
 
+msgid "Rows whose supplier could not be saved: %{count}"
+msgstr "Read, mille tarnijat ei saanud salvestada: %{count}"
+
 msgid "day"
 msgstr "päev"
 

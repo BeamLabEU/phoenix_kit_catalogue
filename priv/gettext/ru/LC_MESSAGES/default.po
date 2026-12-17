@@ -4060,6 +4060,9 @@ msgstr "Сопоставлено без поставщика: %{columns}. Эти
 msgid "Rows whose supplier values were skipped (no supplier): %{count}"
 msgstr "Строк, где значения поставщика пропущены (нет поставщика): %{count}"
 
+msgid "Rows whose supplier could not be saved: %{count}"
+msgstr "Строк, где поставщика не удалось сохранить: %{count}"
+
 msgid "day"
 msgstr "день"
 

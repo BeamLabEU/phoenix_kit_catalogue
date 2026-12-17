@@ -326,7 +326,46 @@ defmodule PhoenixKitCatalogue.Import.DimensionsImportTest do
           [["Supplied sheet", "Supplied Timber OÜ", "830"]]
         )
 
-      assert Executor.execute(plan, target.uuid, nil).supplier_values_skipped == 0
+      result = Executor.execute(plan, target.uuid, nil)
+      assert result.supplier_values_skipped == 0
+      assert result.supplier_rows_failed == 0
+    end
+
+    # The mapper refuses a value the supplier row cannot hold, so this takes
+    # a plan it did not build: whatever else stops the row from saving.
+    test "a supplier row that does not save is counted, and the item still imports" do
+      target = fixture_catalogue(%{name: "Failing supplier rows"})
+
+      plan =
+        Mapper.build_import_plan(
+          mappings([{"Name", :name}, {"Supplier", :supplier}, {"Cost", :supplier_cost}]),
+          [["Row kept", "Failing Timber OÜ", "830"], ["Row lost", "Failing Timber OÜ", "840"]]
+        )
+
+      plan =
+        update_in(plan.items, fn items ->
+          Enum.map(items, fn
+            %{name: "Row lost"} = item ->
+              put_in(item[:_supplier_terms]["unit_cost"], Decimal.new("-840"))
+
+            item ->
+              item
+          end)
+        end)
+
+      {result, log} =
+        ExUnit.CaptureLog.with_log(fn -> Executor.execute(plan, target.uuid, nil) end)
+
+      assert result.created == 2
+      assert result.supplier_rows_failed == 1
+      assert result.supplier_values_skipped == 0
+      assert log =~ "could not attach supplier"
+
+      [kept] = Catalogue.search_items("Row kept", catalogue_uuids: [target.uuid])
+      assert [_info] = Catalogue.list_supplier_infos_for_item(kept.uuid)
+
+      [lost] = Catalogue.search_items("Row lost", catalogue_uuids: [target.uuid])
+      assert Catalogue.list_supplier_infos_for_item(lost.uuid) == []
     end
   end
 

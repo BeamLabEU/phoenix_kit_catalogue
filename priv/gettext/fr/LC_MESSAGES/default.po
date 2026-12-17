@@ -4046,6 +4046,9 @@ msgstr "Associé sans fournisseur : %{columns}. Ces valeurs ne seront pas import
 msgid "Rows whose supplier values were skipped (no supplier): %{count}"
 msgstr "Lignes dont les valeurs fournisseur ont été ignorées (aucun fournisseur) : %{count}"
 
+msgid "Rows whose supplier could not be saved: %{count}"
+msgstr "Lignes dont le fournisseur n'a pas pu être enregistré : %{count}"
+
 msgid "day"
 msgstr "jour"
 
