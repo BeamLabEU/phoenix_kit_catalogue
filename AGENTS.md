@@ -428,14 +428,17 @@ in hosts; tests replay `up_statements/2` directly through the repo (`up/1` uses
 - **V1 is purely ADOPTIVE.** All eighteen `phoenix_kit_cat_*` tables already
   exist on live installs, created by core's chain and reshaped by later core
   versions, so V1 changes no shape and only stamps the marker. Never edit it.
-- **A new column now means a new chain version here (V2+), not a core
-  migration.** Core's `ExpectedSchema` manifest still audits these tables, so a
-  version that changes the shape of an object the manifest *declares* must
-  follow the excluded-object protocol before it ships. Adding an undeclared
-  column, or a table core's manifest never names, is outside the resolver's
-  reach and needs no core release — V2 (the `slug` jsonb columns, the two slug
-  projection tables plus their sync triggers, and the attribute-set GIN index)
-  is that case.
+- **A new column means a new chain version here (V2+), not a core
+  migration,** and no core release. Core no longer checks these tables: every
+  core the floor admits filters module-owned tables
+  (`PhoenixKit.Migrations.ModuleOwnedTables`) out of its own `ExpectedSchema`,
+  so `mix phoenix_kit.doctor` and `repair` check them against this module's
+  manifest only (`expected_schema.ex`, regenerated after any change to the
+  chain — see below). That
+  holds for a change to an adopted object too — a key, a constraint, a column
+  type — not only for an added column or table. The V2–V5 sections of the
+  migrations moduledoc still argue "outside the resolver's reach": that was
+  the reason when they were written, under a core that audited these tables.
 - Statements stay idempotent (`CREATE TABLE IF NOT EXISTS`, guarded
   `DO $$ … pg_constraint … $$`). The chain replays every version on each run,
   so a one-time data copy (V3: the old `custom_fields` view configs into core's
@@ -867,7 +870,9 @@ Pointers, not docs — the moduledocs are the contract.
   need a supplier (a mapped column or the fixed one); without one they are
   not saved: the mapping and confirm steps warn before the import
   (`ImportLive.orphan_supplier_values/2`, never blocking), and the result
-  counts the rows (`supplier_values_skipped`) for the report. A cost unit
+  counts the rows (`supplier_values_skipped`) for the report, next to the
+  rows whose supplier was named but whose supplier row did not save
+  (`supplier_rows_failed`). A cost unit
   is never coerced to `piece` the way an item's unit is. A unit label is
   read as the operator's Gettext locale labels it before the language-blind
   alias table (`Mapper.aliased_unit/1`): `год` is the Ukrainian hour and the

@@ -72,10 +72,17 @@ defmodule PhoenixKitCatalogue.Migrations do
   ship the shape, are excluded: V180 itself crashes on those releases).
 
   Because V01 changes no shape, core's `ExpectedSchema` manifest (which
-  still audits these tables' shapes) stays accurate and no core release
-  is required for this version. A version that DOES change shape (V2+)
-  must follow the excluded-object protocol described in the Legal
-  chain's extraction report before it ships.
+  audited these tables' shapes when V01 was written) stayed accurate and
+  no core release was required for this version.
+
+  That audit is gone: since core 2.65.0 — far below the `phoenix_kit`
+  floor — core filters every module-owned table (`PhoenixKit.Migrations.ModuleOwnedTables`)
+  out of its own manifest, and `mix phoenix_kit.doctor` / `repair` check
+  these tables against this module's `PhoenixKitCatalogue.ExpectedSchema`
+  alone. A later version may therefore change the shape of an adopted
+  object without a core release; the sections below that argue an addition
+  is "outside what core's resolver looks at" record the reasoning of their
+  time.
 
   ## What V2 is
 
