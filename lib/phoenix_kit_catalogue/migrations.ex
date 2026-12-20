@@ -78,8 +78,8 @@ defmodule PhoenixKitCatalogue.Migrations do
   That audit is gone: since core 2.65.0 — far below the `phoenix_kit`
   floor — core filters every module-owned table (`PhoenixKit.Migrations.ModuleOwnedTables`)
   out of its own manifest, and `mix phoenix_kit.doctor` / `repair` check
-  these tables against this module's `PhoenixKitCatalogue.ExpectedSchema`
-  alone. A later version may therefore change the shape of an adopted
+  these tables against this module's own manifest
+  (`lib/phoenix_kit_catalogue/expected_schema.ex`) alone. A later version may therefore change the shape of an adopted
   object without a core release; the sections below that argue an addition
   is "outside what core's resolver looks at" record the reasoning of their
   time.
