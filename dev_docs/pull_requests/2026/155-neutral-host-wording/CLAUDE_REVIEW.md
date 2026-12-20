@@ -24,7 +24,7 @@ checked:
   `pdf_engines.ex`, five tests), plus `Nordic Line` (a client's name) in
   `browse.ex`. `tim-dev` is the host the PR just rewrote ("the Andi/tim-dev
   shape"), so the goal of the PR was only half met. **Fixed**: replaced by
-  "a host" wording in `lib/`, `test/`, `dev_docs/2026-08-16-pdf-extraction-engines.md`
+  "a host" wording in `lib/`, `test/`, `dev_docs/guides/2026-08-16-pdf-extraction-engines.md`
   and the two review notes that named it; assertions untouched.
 - NITPICK — `max-dev` (the maintainers' own dev box) and the attributions to
   "Max" / "boss via Max" in comments remain. They name the maintainers'

@@ -12,7 +12,7 @@
 
 A codebase-wide quality sweep, plus triage of twenty untriaged PRs into per-PR `FOLLOW_UP.md` files. The substantive code changes: a race fix in the attribute-set attachment reorder, three N+1 fixes, two broadcasts that reported the wrong thing, silent form-validation failures on the item and category forms, a path-traversal hardening on upload filenames, and a correction to this repo's own claim that gettext extraction was unsafe here.
 
-This PR already carries its own findings record in `dev_docs/QUALITY_SWEEP_2026-08-29.md` (including `cac652f`, "Record what the panel found, including where my diagnosis was wrong"), so this document only covers what a fresh post-merge read added.
+This PR already carries its own findings record in `dev_docs/reviews/2026-08-29-quality-sweep/CLAUDE_REVIEW.md` (including `cac652f`, "Record what the panel found, including where my diagnosis was wrong"), so this document only covers what a fresh post-merge read added.
 
 ## Findings
 
@@ -32,5 +32,5 @@ Covered by the sweep-wide run recorded in [#87's review](/dev_docs/pull_requests
 
 ## Related
 
-- Findings record: `dev_docs/QUALITY_SWEEP_2026-08-29.md`
+- Findings record: `dev_docs/reviews/2026-08-29-quality-sweep/CLAUDE_REVIEW.md`
 - Follow-up: [#86](/dev_docs/pull_requests/2026/86-search-modes-and-category-browser)

@@ -3,7 +3,7 @@
 Date: 2026-06-28
 Module: `phoenix_kit_catalogue`
 Status: approved (pending implementation)
-Companion doc: `dev_docs/2026-06-26-pro100-export-design.md` (the export this mirrors)
+Companion doc: `dev_docs/plans/2026-06-26-pro100-export-design.md` (the export this mirrors)
 
 ## Goal
 

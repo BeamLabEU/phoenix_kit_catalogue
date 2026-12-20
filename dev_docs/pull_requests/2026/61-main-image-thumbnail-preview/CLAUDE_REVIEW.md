@@ -4,7 +4,7 @@
 **Reviewed:** 2026-08-14 (ecosystem sweep)
 **Verdict:** APPROVED — merged, with one hardening fix and two dead clauses removed
 
-> A `phase1.md` from an earlier pass sits alongside this file. Its two substantive
+> A `PHASE1_REVIEW.md` from an earlier pass sits alongside this file. Its two substantive
 > findings were **already addressed in the PR as merged** (the `photo_click` guard and
 > the `card_select_image` uuid validation), so this review starts from the merged code
 > rather than repeating them.

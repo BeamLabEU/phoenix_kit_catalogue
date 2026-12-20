@@ -2,8 +2,8 @@
 
 Merged as `f8cb518` (fork sync from `timujinne/main`). Reviewed against the
 Phoenix/LiveView thinking skill, cross-checked line-by-line against the two
-design docs this PR itself added (`dev_docs/2026-06-27-catalogue-table-stack-design.md`,
-`dev_docs/2026-06-28-catalogue-import-rework-design.md`).
+design docs this PR itself added (`dev_docs/plans/2026-06-27-catalogue-table-stack-design.md`,
+`dev_docs/plans/2026-06-28-catalogue-import-rework-design.md`).
 
 **Scope note:** this PR bundles four earlier "fix N code-review findings"
 commits (`2a40cac`, `d5af275`, `e5e40fe`, `960330c`) from a prior review pass

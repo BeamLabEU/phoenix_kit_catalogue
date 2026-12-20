@@ -1,5 +1,9 @@
 # Pull Request Documentation
 
+> This folder holds pull requests only: every folder starts with a real PR
+> number. A release review, a review of direct commits, a plan or a handoff
+> goes elsewhere in `dev_docs/` — see `dev_docs/README.md`.
+
 This directory contains documentation for significant pull requests merged into PhoenixKit Catalogue. It serves as an archive of design decisions, review feedback, and implementation context that lives within the repository.
 
 ## Purpose

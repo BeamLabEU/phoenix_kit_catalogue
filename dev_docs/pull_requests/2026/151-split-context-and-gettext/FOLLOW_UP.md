@@ -28,5 +28,5 @@ Awaiting the maintainer's decision (fix, skip, or punt):
   which enforce the same rule ("plain `update_*` never moves a row into or out
   of `deleted`"), live in `Catalogue.Shared`
   (`lib/phoenix_kit_catalogue/catalogue/shared.ex:488`, `:505`). Docs at
-  `AGENTS.md:187-193` and `dev_docs/guides/trash-and-restore.md:5-8`.
+  `AGENTS.md:187-193` and `dev_docs/guides/2026-09-14-trash-and-restore.md:5-8`.
   Suggested fix: add one clause to each naming the two `Shared` helpers.

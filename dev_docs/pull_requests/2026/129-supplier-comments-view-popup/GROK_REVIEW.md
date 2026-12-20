@@ -23,7 +23,7 @@ Eleven commits, four threads:
 3. **UI conventions sweep** (`29e36df`, `36e6c2b`). daisyUI `.fieldset`
    was shrinking labels to 12px; every field now uses core's label.
    Sentence case, one ellipsis, one prompt style. Rules in
-   `dev_docs/guides/ui-conventions.md`, enforced by
+   `dev_docs/guides/2026-09-19-ui-conventions.md`, enforced by
    `test/web/ui_conventions_test.exs`.
 4. **View popup** (`5ab84b3`, `c606928`, `6ffa3aa`, `68e551f`). View is
    on the item menus and opens the read-only product card with operator

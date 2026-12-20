@@ -214,7 +214,7 @@ Repo-local aliases:
     interpolation (`title={Gettext.gettext(…)}`) even in a module carrying
     `use Gettext` — use the macro form there.
 
-  Details: `dev_docs/guides/gettext-catalogue.md`.
+  Details: `dev_docs/guides/2026-09-08-gettext-catalogue.md`.
 - **Tailwind** — `css_sources/0` returns `[:phoenix_kit_catalogue]` so the
   host's `app.css` scans this module's templates.
 - **JS hooks** — shared hooks (RowMenu, SortableGrid, InfiniteScroll, …) come
@@ -632,7 +632,7 @@ Pointers, not docs — the moduledocs are the contract.
   Deleted tab lists and counts (a trashed category is one closed unit, and a
   trashed card counts what its Restore brings back), and how to add a path
   without breaking the randomized combination test:
-  `dev_docs/guides/trash-and-restore.md`.
+  `dev_docs/guides/2026-09-14-trash-and-restore.md`.
 - **Shop API tools** — the handlers (`API.ListProducts`, `GetProducts`,
   `CreateProducts`, `UpdateProducts`, `SetTranslations`, `DeleteProducts`,
   `ListCategories`, `UpsertCategories`, `DeleteCategories`; each `call/2`) run
@@ -662,7 +662,7 @@ Pointers, not docs — the moduledocs are the contract.
   API need raises it again.
   `update_products` refuses a sku another live item of the catalogue holds
   (`sku_taken`; no DB index backs it).
-  Guide: `dev_docs/guides/api-tools.md`; tests: `test/phoenix_kit_catalogue/api/`,
+  Guide: `dev_docs/guides/2026-10-13-api-tools.md`; tests: `test/phoenix_kit_catalogue/api/`,
   through `Test.ApiCase`.
 - **Moves and copies** — a move lands only in a live catalogue (and
   live category) of the same kind — standard and smart items price
@@ -676,7 +676,7 @@ Pointers, not docs — the moduledocs are the contract.
   unset values "— X not set —", prompts "— Select X —"; every field label is
   core's, and no field is wrapped in daisyUI's `.fieldset` (it shrinks the
   label to 12px). Enforced by `test/web/ui_conventions_test.exs`; the rules:
-  `dev_docs/guides/ui-conventions.md`.
+  `dev_docs/guides/2026-09-19-ui-conventions.md`.
 - **Item form: place and suppliers wait for Save** — an item form event
   handler never moves the item or writes a supplier row. The place is picked
   in the Details tab's Location section (`Web.ItemLocation`: a folder ›
@@ -988,7 +988,34 @@ publish has succeeded.
 
 - Commit messages start with an action verb (`Add`, `Update`, `Fix`, `Remove`, `Merge`).
 - Version bumps and CHANGELOG entries land with the release commit on upstream, not in feature PRs.
-- Review files live in `dev_docs/pull_requests/{year}/{pr_number}-{slug}/{AGENT}_REVIEW.md`, one file per reviewing agent, never edited by another agent; `FOLLOW_UP.md` records how each finding was resolved. Severities: `BUG - CRITICAL/HIGH/MEDIUM`, `IMPROVEMENT - HIGH/MEDIUM`, `NITPICK`.
+- **PR reviews:** `dev_docs/pull_requests/{year}/{pr_number}-{slug}/{AGENT}_REVIEW.md` (`CLAUDE_REVIEW.md` for Claude); `FOLLOW_UP.md` beside it records how each finding was resolved. Severities: `BUG - CRITICAL/HIGH/MEDIUM`, `IMPROVEMENT - HIGH/MEDIUM`, `NITPICK`.
+- **Every other review and note** (a release review, a review of direct commits, a handoff, a plan): see "dev_docs" below. `dev_docs/pull_requests/` holds pull requests only.
+
+## dev_docs
+
+Notes for people and agents working on this repository, laid out as core's
+`dev_docs` is (core's `AGENTS.md`, "dev_docs"). `dev_docs/README.md` has
+the same table with more words.
+
+| What you are writing | Where it goes |
+|---|---|
+| A review of one pull request | `dev_docs/pull_requests/{year}/{pr_number}-{slug}/{AGENT}_REVIEW.md` |
+| A release review (everything since the last release, before the next) | `dev_docs/release_reviews/{version}/{AGENT}_REVIEW.md` |
+| Any other review (direct commits, a batch of merges, a topic, a week, a quality sweep) | `dev_docs/reviews/{YYYY-MM-DD}-{topic}/{AGENT}_REVIEW.md` |
+| A handoff, or a bug report or spec sent by a host or a module | `dev_docs/handoffs/{YYYY-MM-DD}-{topic}.md` |
+| The design of a change (a design spec, a build plan, a decision record) | `dev_docs/plans/{YYYY-MM-DD}-{topic}.md` |
+| The diagnosis of one bug | `dev_docs/investigations/{YYYY-MM-DD}-{topic}.md` |
+| A pattern checked across the codebase | `dev_docs/audits/{YYYY-MM-DD}-{topic}-audit.md` |
+| How a part of the module works, for contributors | `dev_docs/guides/{YYYY-MM-DD}-{topic}.md` |
+
+- ⚠️ **`dev_docs/pull_requests/` holds pull requests only.** Every folder in it starts with a real PR number. A review of anything that is not one PR goes to `release_reviews/` or `reviews/`. A review of several PRs at once writes one file per PR there and its summary in `reviews/`.
+- **Only `pull_requests/` has a `{year}/` level.** `release_reviews/` is by version (`0.53.0`, no `v`), `reviews/` by the day of the review and a topic (`2026-09-13-quality-sweep`).
+- **A release review is filed under the version it is for**, not under a date. The folder is made when the first review is written, and is used by every agent reviewing that release. The CHANGELOG entry of the release links to it.
+- **Each agent writes its own file** (`CLAUDE_REVIEW.md`, `CODEX_REVIEW.md`, `GEMINI_REVIEW.md`, …) and never edits another agent's, except to fix a link to a moved document. A second review of the same thing by the same agent is a new section in its own file, or a file with the date in its name (`CLAUDE_REVIEW_2026-12-21.md`). A synthesis of several agents' reviews is `AGGREGATED_REVIEW.md`.
+- **A review is written to its file, not only said in the chat.** A review that fixed things names the commits.
+- **Nothing is kept directly in `dev_docs/`** except `README.md` (and `todos.md`, if one is started). A note that fits no folder is a handoff.
+- **Moving a document:** `git mv` it, then fix the links to it (`git grep` the old path: plans, handoffs, other reviews, `CHANGELOG.md`, `mix.exs`, and comments in `lib/` and `test/` cite these paths).
+- ⚠️ **`dev_docs/` is never published.** The Hex package is the `files:` list in `mix.exs` (`lib`, `priv/…`, the root `guides/`, `README.md`, `CHANGELOG.md`, `LICENSE`, …). A document a host application needs goes into `guides/` at the repository root (as `guides/smart_catalogues.md` does), never into `dev_docs/`.
 
 ## TODOs
 

@@ -28,7 +28,7 @@ defmodule PhoenixKitCatalogue.Catalogue.Trash do
   # inert. A deleted row with no stamp predates provenance:
   # `restore_catalogue/2` revives it with its catalogue, as it always did;
   # `restore_category/2` leaves it alone. Guide:
-  # `dev_docs/guides/trash-and-restore.md`.
+  # `dev_docs/guides/2026-09-14-trash-and-restore.md`.
   #
   # Every trash / restore / permanent-delete path takes `lock_catalogue!/1`
   # first and decides from rows re-read under it. Without it a category

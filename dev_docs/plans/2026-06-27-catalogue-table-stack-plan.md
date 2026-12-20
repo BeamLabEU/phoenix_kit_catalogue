@@ -1198,7 +1198,7 @@ git commit -m "Add gettext strings for catalogue table toolbar and columns"
   - `/admin/catalogue/suppliers` & `/manufacturers`: toolbar, status filter, sort, search, column modal persists, card view, New button.
   - Persistence cross-session: change columns, reconnect (reload) — choice retained; verify via a second admin user that defaults differ per user.
 - [ ] **Step 4: Mobile check (headless, narrow viewport):** no horizontal overflow on all three pages (per daisyUI 5 memory — `min-w-0` on flex children if needed).
-- [ ] **Step 5: Self-review against the spec** (`dev_docs/2026-06-27-catalogue-table-stack-design.md`): every decision covered; no regressions in folder management vs the old tree.
+- [ ] **Step 5: Self-review against the spec** (`dev_docs/plans/2026-06-27-catalogue-table-stack-design.md`): every decision covered; no regressions in folder management vs the old tree.
 - [ ] **Step 6:** No final commit needed if Tasks 1-9 each committed; otherwise commit any verification fixes.
 
 ---

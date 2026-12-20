@@ -7,7 +7,7 @@ The original sweep landed on 2026-04-26 across commits `3c8e586`,
 Phase 2 sweep notes are recorded in the workspace `AGENTS.md` entry for
 this module, in the per-PR FOLLOW_UPs under
 `dev_docs/pull_requests/2026/{1..13}-*/`, and in
-`dev_docs/sweep_2026_04_*.md`.
+`dev_docs/audits/2026-04-26-*.md`.
 
 This file tracks **re-validation passes** added on top of the original
 sweep as the workspace pipeline standard evolves.

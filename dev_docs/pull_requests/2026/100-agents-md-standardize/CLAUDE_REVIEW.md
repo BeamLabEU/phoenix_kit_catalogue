@@ -32,7 +32,7 @@ module the same as one lacking the function).
   consistent, not a new pattern.
 - 18 schemas in `lib/phoenix_kit_catalogue/schemas/` — matches the rewritten
   AGENTS.md's count.
-- The gettext trap counts in the new `dev_docs/guides/gettext-catalogue.md`
+- The gettext trap counts in the new `dev_docs/guides/2026-09-08-gettext-catalogue.md`
   (~1020 msgids, ~110 `elixir-autogen`) check out against
   `priv/gettext/default.pot` (1032 / 114 — close enough, worded as "~").
   The "already macro-form" file list (`table_config.ex`, `catalogues_live.ex`,

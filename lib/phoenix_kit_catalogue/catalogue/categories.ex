@@ -543,7 +543,7 @@ defmodule PhoenixKitCatalogue.Catalogue.Categories do
 
   Every category and cascaded item it flips is stamped as taken by this
   category, so `restore_category/2` can bring back exactly that set
-  (`dev_docs/guides/trash-and-restore.md`). `{:move_to, _}` refuses a
+  (`dev_docs/guides/2026-09-14-trash-and-restore.md`). `{:move_to, _}` refuses a
   trashed target with `{:error, :move_target_not_found}`.
 
   Logs a single `category.trashed` activity on the root with
@@ -869,7 +869,7 @@ defmodule PhoenixKitCatalogue.Catalogue.Categories do
   level) is kept with its own subtree and moves to the end of the top level.
   Trashed rows under a kept subcategory that the removed categories' trash
   took are re-stamped to a root that still exists, so a Restore can bring
-  them back together (see `dev_docs/guides/trash-and-restore.md`).
+  them back together (see `dev_docs/guides/2026-09-14-trash-and-restore.md`).
 
   Pass `only_trashed: true` from a Deleted-tab action: the call then
   refuses with `{:error, :not_in_trash}` when the category, re-read under

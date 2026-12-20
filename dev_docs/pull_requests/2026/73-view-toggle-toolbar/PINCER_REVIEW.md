@@ -10,7 +10,7 @@
 
 Two files changed:
 - `lib/phoenix_kit_catalogue/web/catalogues_live.ex` (+41/−38) — moves `catalogues_view_toggle` from the trash-tabs conditional row into `table_toolbar` via a new optional `:view_toggle` slot
-- `dev_docs/2026-08-18-l029-folders-ux-followup.md` (+211/0) — working log for this branch (investigation + code rationale)
+- `dev_docs/handoffs/2026-08-18-l029-folders-ux-followup.md` (+211/0) — working log for this branch (investigation + code rationale)
 
 ## Red Flag Check
 

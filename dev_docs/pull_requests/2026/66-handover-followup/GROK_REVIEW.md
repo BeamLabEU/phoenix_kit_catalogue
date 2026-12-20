@@ -5,7 +5,7 @@
 **Status:** Merged as `43d3325` (`51a9cb1` on `timujinne/docs/handover-followup`)
 **Verdict:** SHIP. Docs-only; two leftovers updated on main after #67 landed.
 
-An earlier first-pass note sits in `phase1.md`. This review starts from
+An earlier first-pass note sits in `PHASE1_REVIEW.md`. This review starts from
 the merged `HANDOVER.md` plus the #67 follow-through that immediately
 superseded two of its claims.
 
@@ -44,7 +44,7 @@ does not start from a stale "not started" brief.
 
 ### 3. NITPICK — no pointer to the DnD-reorder fix
 
-`phase1.md` already noted this. Left as-is; the #65 paragraph now
+`PHASE1_REVIEW.md` already noted this. Left as-is; the #65 paragraph now
 says the reorder test was fixed earlier on the same branch.
 
 ---

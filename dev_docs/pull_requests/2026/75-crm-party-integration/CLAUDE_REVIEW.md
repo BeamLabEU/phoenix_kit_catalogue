@@ -9,8 +9,8 @@
 ## What landed
 
 42 files, +6,399/−1,852. Two design docs implemented:
-[`2026-08-20-crm-party-bridge.md`](/dev_docs/design/2026-08-20-crm-party-bridge.md)
-and [`2026-08-21-supplier-custom-fields.md`](/dev_docs/design/2026-08-21-supplier-custom-fields.md).
+[`2026-08-20-crm-party-bridge.md`](/dev_docs/plans/2026-08-20-crm-party-bridge.md)
+and [`2026-08-21-supplier-custom-fields.md`](/dev_docs/plans/2026-08-21-supplier-custom-fields.md).
 Manufacturers and suppliers can now resolve *through* to a party in the
 optional `phoenix_kit_crm` sibling module (new `Catalogue.CrmLink`, ~421
 lines; `crm_company_uuid` column on both schemas), with local rows staying

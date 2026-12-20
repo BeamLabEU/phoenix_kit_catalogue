@@ -123,7 +123,7 @@ unrelated, present on `main` already).
 
 ### What a folder is, and why
 
-Per `AGENTS.md` and the agreed design record (`dev_docs/2026-08-15-folders-categories-document-model.md`,
+Per `AGENTS.md` and the agreed design record (`dev_docs/plans/2026-08-15-folders-categories-document-model.md`,
 2026-08-15, product owner via Max): a **catalogue is a document** (the long-term goal is
 catalogue → PDF). Folders are the **file explorer around those documents** — a module-global,
 self-nesting, **admin-only, untranslated, unexported** organizing shelf, deliberately the

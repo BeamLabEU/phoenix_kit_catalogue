@@ -1,7 +1,7 @@
 ## 0.53.0 - 2026-12-20
 
-Review: `dev_docs/WEEK_REVIEW_2026-12-12_12-20.md`. This release includes the
-0.52.1 changes, which were never published.
+Review: `dev_docs/release_reviews/0.53.0/CLAUDE_REVIEW.md`. This release
+includes the 0.52.1 changes, which were never published.
 
 **Requirements.** `phoenix_kit` `>= 3.13.0 and < 4.0.0` (was `>= 3.12.0`).
 No catalogue migration is needed. Core 3.13.0 has migrations of its own (V240,
@@ -118,7 +118,7 @@ covers), and under `object-src 'none'` the slide keeps only its Open link.
 
 ## 0.51.0 - 2026-11-29
 
-Review: `dev_docs/WEEK_REVIEW_2026-10-27_11-29.md` (the whole range) and
+Review: `dev_docs/release_reviews/0.51.0/CLAUDE_REVIEW.md` (the whole range) and
 `dev_docs/pull_requests/2026/161-price-units-supplier-contacts/`.
 
 **Requirements.** `phoenix_kit` `>= 3.10.0 and < 4.0.0` (was `>= 2.65.0`).
@@ -269,7 +269,7 @@ core release that ships the machine API the shop tools plug into
   `update_products`, `set_translations`, `delete_products`, `list_categories`,
   `upsert_categories`, `delete_categories`). Batches answer per row, support a
   dry run with a fingerprint, and the two delete tools trash and ask for
-  confirmation. Guide: `dev_docs/guides/api-tools.md`. Thanks to timujinne
+  confirmation. Guide: `dev_docs/guides/2026-10-13-api-tools.md`. Thanks to timujinne
   (#152).
 - `Catalogue.update_items/2` (one transaction, one activity insert, one
   broadcast), keyset paging with exact counts for item listings, and reference
@@ -749,7 +749,7 @@ Review: `dev_docs/pull_requests/2026/129-supplier-comments-view-popup/`.
 - **One label size, sentence case, one prompt style** (#129). daisyUI's
   `.fieldset` was shrinking labels to 12px beside 14px ones; every field now
   uses core's label, headings and help text match, and titles/buttons/tabs are
-  sentence case. The rules live in `dev_docs/guides/ui-conventions.md` and
+  sentence case. The rules live in `dev_docs/guides/2026-09-19-ui-conventions.md` and
   `test/web/ui_conventions_test.exs`.
 - PDF search left the catalogue page for now (#129): the item lists offer
   View, Edit and Delete. The item form's PDFs tab and the PDF library page
@@ -1116,7 +1116,7 @@ Reviews: `dev_docs/pull_requests/2026/117-item-selector-comfy-view/`,
   category restore brings back only the rows its own trash took, each to
   its earlier status, so rows trashed on their own stay trashed. Every
   trash, restore and permanent delete runs under a per-catalogue lock.
-  Details: `dev_docs/guides/trash-and-restore.md`.
+  Details: `dev_docs/guides/2026-09-14-trash-and-restore.md`.
 - **The Deleted tab behaves as a trash** (#118). A trashed category is one
   closed card that counts what its Restore brings back; Delete Forever's
   confirmation names what is really removed; the tab searches and sorts
@@ -1274,7 +1274,7 @@ are fixed (#109). Reviews: `dev_docs/pull_requests/2026/108-*/` and
 
 ## 0.30.1 - 2026-09-13
 
-Follow-ups from the week review (`dev_docs/WEEK_REVIEW_2026-09-07_13.md`):
+Follow-ups from the week review (`dev_docs/release_reviews/0.30.0/CLAUDE_REVIEW.md`):
 the items it recorded as "not fixed" that were this module's to fix.
 
 ### Fixed
@@ -2313,7 +2313,7 @@ the items it recorded as "not fixed" that were this module's to fix.
   all-deleted category still opens on Deleted, as before.
 - Pre-merge hardening pass on the popup components (ItemPicker /
   ItemSelectorModal / BrowseState), recorded in
-  `dev_docs/design/2026-08-25-popup-components-quorum-review.md`: native
+  `dev_docs/reviews/2026-08-25-popup-components/AGGREGATED_REVIEW.md`: native
   page navigation on Enter in browse search forms, server-side enforcement
   of excluded/disabled picker rows, non-UUID scope crashes, contradictory
   `:only` narrowings, confirm-with-nothing-selected, unclamped preselect
@@ -2908,7 +2908,7 @@ reviews for the full findings.
 ## 0.11.0 - 2026-07-16
 
 ### Added
-- **Supplier×item info layer** (#44) — a new `phoenix_kit_cat_item_supplier_info` junction table lets an item be sourced from several suppliers (local or CRM), each with its own SKU, unit cost/currency, lead time, and MOQ, plus a per-item "primary supplier" flag. The item edit form gained a Suppliers card (add/remove, make-primary) replacing the old single `primary_supplier_uuid` dropdown. `Catalogue.Suppliers.resolve/1` and `.list_all/1` provide a unified local+CRM supplier view, guarded so the catalogue module compiles and runs without `phoenix_kit_crm` present. `mix phoenix_kit_catalogue.audit_supplier_refs` reports unresolvable supplier UUIDs. See ADR `dev_docs/adr/0001-cross-module-references.md` for the soft-UUID-reference pattern this introduces for cross-module data.
+- **Supplier×item info layer** (#44) — a new `phoenix_kit_cat_item_supplier_info` junction table lets an item be sourced from several suppliers (local or CRM), each with its own SKU, unit cost/currency, lead time, and MOQ, plus a per-item "primary supplier" flag. The item edit form gained a Suppliers card (add/remove, make-primary) replacing the old single `primary_supplier_uuid` dropdown. `Catalogue.Suppliers.resolve/1` and `.list_all/1` provide a unified local+CRM supplier view, guarded so the catalogue module compiles and runs without `phoenix_kit_crm` present. `mix phoenix_kit_catalogue.audit_supplier_refs` reports unresolvable supplier UUIDs. See ADR `dev_docs/plans/2026-07-14-cross-module-references-adr.md` for the soft-UUID-reference pattern this introduces for cross-module data.
 
 ### ⚠ Known blocker — Suppliers card does not work yet
 - **The new Suppliers card cannot save.** The core `phoenix_kit` migration this feature depends on (V149, shipped in `phoenix_kit` 1.7.194) creates `phoenix_kit_cat_item_supplier_info` without the `supplier_source` / `is_primary` columns or the partial unique index the new Ecto schema requires — every "Add Supplier" click fails with a Postgres `undefined_column` error. Confirmed still present through `phoenix_kit` 1.7.196 (latest at release time); no follow-up migration has shipped. **Do not rely on this feature in production** until a `phoenix_kit` migration adds the missing columns/index and this repo's `mix.lock` is bumped to depend on it. Full detail: `dev_docs/pull_requests/2026/44-parties-supplier-info/CLAUDE_REVIEW.md`.
@@ -2996,7 +2996,7 @@ reviews for the full findings.
 ### Notes
 - **Requires a phoenix_kit release containing `PhoenixKitWeb.Components.AITranslate.Embed`** (BeamLabEU/phoenix_kit#585) — the macro the form LiveViews now `use`. Developed and locked against core **1.7.132**; the `mix.exs` constraint stays loose (`~> 1.7 and >= 1.7.125`), so pin a `phoenix_kit >= 1.7.132` in the parent app.
 - Verification: `mix precommit` is clean (compile `--warnings-as-errors` + `format --check-formatted` + `credo --strict` + `deps.unlock --check-unused` + `dialyzer`). The new pure-function behavior (price normalization, delimiter detection, size/row caps) is covered by added unit tests. The full ExUnit suite is DB-gated — run `mix test` against a host with PostgreSQL.
-- Deferred follow-up: several form LiveViews still issue DB queries directly in `mount/3` (which runs twice). Documented in `dev_docs/followup_2026_06_07_mount_connected_guard.md`; deferred because validating the disconnected-render change needs the DB-backed LiveView test suite.
+- Deferred follow-up: several form LiveViews still issue DB queries directly in `mount/3` (which runs twice). Documented in `dev_docs/handoffs/2026-06-07-mount-connected-guard.md`; deferred because validating the disconnected-render change needs the DB-backed LiveView test suite.
 
 ## 0.6.1 - 2026-06-04
 

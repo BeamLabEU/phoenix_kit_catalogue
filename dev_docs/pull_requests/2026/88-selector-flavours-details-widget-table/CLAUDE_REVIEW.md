@@ -11,7 +11,7 @@
 ## What changed
 
 Five threads across the selector/browse stack, plus a self-review sweep
-(`dev_docs/QUALITY_SWEEP_2026-08-31.md`) that landed inside the PR:
+(`dev_docs/reviews/2026-08-31-quality-sweep/CLAUDE_REVIEW.md`) that landed inside the PR:
 
 1. **Quantity control is a native `<input type="number">`** — the custom −/+ join
    stepper is gone. Three event paths, one vocabulary: debounced `qty_change`

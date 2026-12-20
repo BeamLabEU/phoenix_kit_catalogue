@@ -3,7 +3,7 @@ defmodule PhoenixKitCatalogue.Web.UIConventionsTest do
   The module's UI conventions, checked over the source so a slip fails here
   rather than in front of the owner (2026-09-19: "why a different font?", and
   "Add supplier" beside "Unit Cost"). The conventions themselves:
-  `dev_docs/guides/ui-conventions.md`.
+  `dev_docs/guides/2026-09-19-ui-conventions.md`.
   """
   use ExUnit.Case, async: true
 

@@ -4,7 +4,7 @@ defmodule PhoenixKitCatalogue.Web.SweepDeltaTest do
   Each test pairs with a specific change in a `lib/` file; if that
   change reverts, the corresponding test here fails.
 
-  See `dev_docs/sweep_2026_04_delta_audit.md` for the revert-fail
+  See `dev_docs/audits/2026-04-26-delta-audit.md` for the revert-fail
   mapping written during C11.
   """
 

@@ -7,7 +7,7 @@ State at review: **merged** 2026-11-28 as `26cdb224` (head `c4194cff`, base
 
 Read first, so nothing here repeats them: `CODEX_REVIEW.md` in this
 directory and the supplier-contact and price-unit parts of
-`dev_docs/WEEK_REVIEW_2026-10-27_11-29.md`.
+`dev_docs/release_reviews/0.51.0/CLAUDE_REVIEW.md`.
 
 ## Verdict
 

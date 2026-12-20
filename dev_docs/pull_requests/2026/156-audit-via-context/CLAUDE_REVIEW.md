@@ -31,7 +31,7 @@ use a `"via"` key, but that is unrelated data in `data["_trash"]`.
 
 Four places described the metadata as it was before the PR:
 - `AGENTS.md` (shop API rules);
-- `dev_docs/guides/api-tools.md`, twice (the activity section and
+- `dev_docs/guides/2026-10-13-api-tools.md`, twice (the activity section and
   `trash_category_outcome/2`);
 - the `@doc` of `API.Attributes.apply_to_item/3`.
 

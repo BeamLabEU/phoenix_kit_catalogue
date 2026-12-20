@@ -34,7 +34,7 @@ untouched) and that the other three `table_toolbar` call sites
   that branch — matches the accompanying dev doc's own code-reading.
 - **No duplicate toggle.** `simple_table`'s internal toggle stays suppressed
   via its pre-existing `show_view_toggle={false}` attr at this call site.
-- **No scope creep.** The bundled dev doc (`2026-08-18-l029-folders-ux-followup.md`)
+- **No scope creep.** The bundled dev doc (`handoffs/2026-08-18-l029-folders-ux-followup.md`)
   is an on-topic working log for the same branch, not unrelated content.
 
 ## Findings

@@ -16,7 +16,7 @@ Reviewed against the Phoenix thinking skill. The change lives entirely in a
 (the test host's `get_item/2` in `mount/3` is test-only). `run_search/1` stays
 in the event path (`open` / `query_change`), which is the right place.
 
-An earlier first-pass note sits in `phase1.md`. This review starts from the
+An earlier first-pass note sits in `PHASE1_REVIEW.md`. This review starts from the
 merged code and from running the new test (pass) plus a sibling-item probe
 (fail — see finding 1).
 

@@ -3,7 +3,7 @@
 Merged as `1ccde09` (fork sync from `timujinne/feature/parties-supplier-info`,
 commits `29bf82a` + `fa514b1`). Reviewed against the Ecto and Phoenix
 thinking skills, cross-checked against the PR's own ADR
-(`dev_docs/adr/0001-cross-module-references.md`) and against the sibling
+(`dev_docs/plans/2026-07-14-cross-module-references-adr.md`) and against the sibling
 `../phoenix_kit` and `../phoenix_kit_crm` checkouts this PR's code depends on
 at runtime.
 

@@ -19,4 +19,4 @@ Triage of `CLAUDE_REVIEW.md` (Claude).
 `lib/phoenix_kit_catalogue/web/components/{browse,item_picker,item_selector_modal}.ex`,
 `test/catalogue/{browse_state,delete_guards}_test.exs`,
 `test/web/{browse_components,catalogues_live,item_picker,item_selector_modal}_test.exs`,
-`dev_docs/2026-08-16-pdf-extraction-engines.md`, and the PR 90 / 120 notes.
+`dev_docs/guides/2026-08-16-pdf-extraction-engines.md`, and the PR 90 / 120 notes.

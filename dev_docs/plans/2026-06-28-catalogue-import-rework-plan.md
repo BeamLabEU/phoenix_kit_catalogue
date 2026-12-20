@@ -16,7 +16,7 @@
 - No new DB tables/columns/migrations — everything goes in `item.data` (JSONB).
 - Existing PRO100 export byte-output for items **never imported from PRO100** must stay byte-identical (existing `pro100_test.exs` must pass unchanged).
 - Digits-only id normalization must be identical to today's export rule: `String.replace(sku, ~r/\D/, "")`.
-- Reference spec: `dev_docs/2026-06-28-catalogue-import-rework-design.md`.
+- Reference spec: `dev_docs/plans/2026-06-28-catalogue-import-rework-design.md`.
 
 ---
 

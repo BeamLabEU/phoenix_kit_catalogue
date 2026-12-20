@@ -161,7 +161,7 @@ defmodule PhoenixKitCatalogue.MixProject do
       # precompiled NIF fetched during deps.get, so hosts need NO system
       # packages for PDF search). Poppler, when installed, stays as the
       # fallback engine — see Catalogue.PdfEngines and
-      # dev_docs/2026-08-16-pdf-extraction-engines.md for the benchmark
+      # dev_docs/guides/2026-08-16-pdf-extraction-engines.md for the benchmark
       # that picked pdfium (98.4–100% word recall vs pdftotext).
       {:ex_pdfium, "~> 0.6"},
       {:ex_doc, "~> 0.39", only: :dev, runtime: false},

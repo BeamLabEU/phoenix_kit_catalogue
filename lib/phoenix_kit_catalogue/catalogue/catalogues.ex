@@ -361,7 +361,7 @@ defmodule PhoenixKitCatalogue.Catalogue.Catalogues do
   then the catalogue itself (its prior status stamped too, so an
   `archived` catalogue comes back `archived`). Rows already in the trash
   keep their own stamp, so `restore_catalogue/2` leaves them there. See
-  `dev_docs/guides/trash-and-restore.md`.
+  `dev_docs/guides/2026-09-14-trash-and-restore.md`.
 
   On an already-trashed catalogue it only sweeps children that are still
   live (rows left behind by a trash that predates the cascade), and logs

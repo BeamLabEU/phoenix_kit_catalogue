@@ -28,7 +28,7 @@ any logged-in page.
 | `test/web/item_selector_modal_test.exs` | Host-message contract + adversarial clamps |
 | `test/web/catalogue_browse_test.exs` | Embeddable browse through the same test host |
 | `test/support/selector_host_live.ex` | Test-only host LiveView |
-| `dev_docs/design/2026-08-22-item-selector-and-browse-components.md` | Design notes + deferred list |
+| `dev_docs/plans/2026-08-22-item-selector-and-browse-components.md` | Design notes + deferred list |
 
 ## Implementation Details
 
@@ -54,6 +54,6 @@ preselects). Quantities are `Decimal` end to end, clamped server-side.
 
 ## Related
 
-- Design: `dev_docs/design/2026-08-22-item-selector-and-browse-components.md`
+- Design: `dev_docs/plans/2026-08-22-item-selector-and-browse-components.md`
 - Review: [GROK_REVIEW.md](GROK_REVIEW.md)
 - Sibling: [#77](/dev_docs/pull_requests/2026/77-rustler-declare)

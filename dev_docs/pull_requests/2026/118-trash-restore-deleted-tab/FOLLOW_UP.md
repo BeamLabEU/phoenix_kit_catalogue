@@ -123,7 +123,7 @@ From the release-review section of `CLAUDE_REVIEW.md`.
   - an item in a live category becomes `via: self`;
   - `from_status` is kept.
 
-  The rule is written into `dev_docs/guides/trash-and-restore.md`. Pinned: "rows
+  The rule is written into `dev_docs/guides/2026-09-14-trash-and-restore.md`. Pinned: "rows
   under a kept subcategory get a trash root that still exists"
   (`test/catalogue/trash_edges_test.exs`).
 - ~~IMPROVEMENT - MEDIUM — the Active tab's `delete_item` was unscoped.~~ It now
