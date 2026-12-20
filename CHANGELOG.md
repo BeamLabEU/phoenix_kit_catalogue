@@ -1,7 +1,8 @@
 ## 0.53.0 - 2026-12-20
 
-Review: `dev_docs/release_reviews/0.53.0/CLAUDE_REVIEW.md`. This release
-includes the 0.52.1 changes, which were never published.
+Review: `dev_docs/release_reviews/0.53.0/` (`CLAUDE_REVIEW.md`,
+`MISTRAL_REVIEW.md`). This release includes the 0.52.1 changes, which were
+never published.
 
 **Requirements.** `phoenix_kit` `>= 3.13.0 and < 4.0.0` (was `>= 3.12.0`).
 No catalogue migration is needed. Core 3.13.0 has migrations of its own (V240,
