@@ -11,7 +11,7 @@ and import/export. Admin-only LiveView UI; no public routes of its own; the shop
 semantics live in module `@moduledoc`s and `dev_docs/` — this file holds
 conventions, contracts and non-obvious boundaries.
 
-- **Depends on:** `phoenix_kit` `>= 3.12.0 and < 4.0.0` (Hex, patch-precise
+- **Depends on:** `phoenix_kit` `>= 3.13.0 and < 4.0.0` (Hex, patch-precise
   floor — see the comment in `mix.exs` and `test/core_pin_conformance_test.exs`),
   `phoenix_kit_ai` `~> 0.27` (hard dep; the AI-translate integration is
   duck-typed through `ai_translatables/0`), `phoenix_kit_entities` `~> 0.7`
@@ -588,8 +588,8 @@ Pointers, not docs — the moduledocs are the contract.
   assigns the header again after a save, which may have renamed or moved the
   record; core clears `page_heading` on every `handle_params/3` after the
   first, so a page that patches assigns it there. The bar knows
-  `page_heading` from core 3.12.0, the reason for the floor. The detail page
-  builds its crumbs in `LevelSwitchers` from what it loaded; forms and the
+  `page_heading` from core 3.12.0, which every core the floor admits
+  has. The detail page builds its crumbs in `LevelSwitchers` from what it loaded; forms and the
   PDF page take theirs from `Web.HeaderTrail`. The rules and per-page shapes
   are core's `dev_docs/guides/2026-09-25-admin-header-trail.md`; the pages
   are pinned in `test/web/header_trail_test.exs`.
@@ -657,7 +657,7 @@ Pointers, not docs — the moduledocs are the contract.
   keeps those tools out of the registry on a core that lacks the gate — no
   core the pin admits does since the floor reached 3.5.0, so it is a
   fail-closed safety net now, not a version switch. The
-  `phoenix_kit` floor in `mix.exs` is 3.12.0, which includes the shop API
+  `phoenix_kit` floor in `mix.exs` is 3.13.0, which includes the shop API
   (`PhoenixKit.API.Tool`, `Activity.log_many/2`, both since 3.5.0); a newer
   API need raises it again.
   `update_products` refuses a sku another live item of the catalogue holds

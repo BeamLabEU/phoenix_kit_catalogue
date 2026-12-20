@@ -1,10 +1,34 @@
-## 0.52.1 - 2026-12-16
+## 0.53.0 - 2026-12-20
 
-The PhoenixKit requirement stays at `>= 3.12.0 and < 4.0.0`. No catalogue
-migration is needed.
+Review: `dev_docs/WEEK_REVIEW_2026-12-12_12-20.md`. This release includes the
+0.52.1 changes, which were never published.
+
+**Requirements.** `phoenix_kit` `>= 3.13.0 and < 4.0.0` (was `>= 3.12.0`).
+No catalogue migration is needed. Core 3.13.0 has migrations of its own (V240,
+V241), so run `mix phoenix_kit.update`. Core 3.13.0 also fixes its
+orphan-file check for module tables outside `public`. On a host with a
+schema prefix, an older core could trash PDF library files and catalogue
+and item images as orphans.
+
+### Added
+
+- The import report shows how many rows had a named supplier whose supplier
+  row could not be saved (`supplier_rows_failed`). Before, the item imported
+  and the failure was only logged. The `import.completed` activity entry
+  includes the count.
 
 ### Fixed
 
+- PDF uploads no longer fail when more than one file row holds the same
+  content. Core de-duplicates per uploader, and the old checksum lookup
+  raised on a second row. One row is chosen in a fixed order: a file the
+  library already uses, then the uploader's own, then the oldest. Files in a
+  user's library or a hidden library are never taken into the PDF library.
+- Uploading a PDF again after its last library entry was deleted restores
+  the trashed file row. Before, the new entry pointed at the trashed row,
+  and core's trash pruning later deleted it with its extraction and pages.
+- Two uploads of the same new PDF at once by the same person no longer
+  crash the second. It now reuses the file the first one stored.
 - PRO100 materials files now preserve all 19 units across the six shipped
   languages. New Ukrainian exports use `год.` for hours. When importing
   older files with bare `год`, use the Ukrainian locale for hours. Other
@@ -20,8 +44,8 @@ migration is needed.
 
 ### Changed
 
-- Refreshed the development and test lockfile, including PhoenixKit AI
-  0.33.0, Phoenix 1.8.19 and LiveView 1.2.18.
+- Refreshed the development and test lockfile, including PhoenixKit 3.13.0,
+  PhoenixKit AI 0.33.0, Phoenix 1.8.19 and LiveView 1.2.18.
 
 ## 0.52.0 - 2026-12-12
 

@@ -6,18 +6,21 @@ defmodule PhoenixKitCatalogue.CorePinConformanceTest do
   core MINOR (the three-segment trap), and against a local path override
   reaching a commit.
 
-  The trap is the three-segment form: `~> 3.12.x` expands to
-  `>= 3.12.x and < 3.13.0`, so no 3.13 or later core satisfies it. The breakage
+  The trap is the three-segment form: `~> 3.13.x` expands to
+  `>= 3.13.x and < 3.14.0`, so no 3.14 or later core satisfies it. The breakage
   lands on CONSUMERS, never here — a host depending on both this module and a
   newer core minor gets an unsolvable dependency set and `mix deps.get` fails
   outright, with no degraded mode. Nothing else in this repo's own test run
   would notice, which is why the check is a test rather than a convention.
 
-  The requirement is `>= 3.12.0 and < 4.0.0`. The floor is the first core
-  whose admin header knows `page_heading`: an edit page shows the record's
-  name in the bar and "Edit <name>" in the browser tab, and this module's
-  edit pages no longer carry a record crumb, so on an older core they would
-  lose the link back to the record's level. It also carries everything else
+  The requirement is `>= 3.13.0 and < 4.0.0`. The floor is the first core
+  whose orphan-file check honours a module's `file_references/0` for a
+  table outside `public`, so a host with a schema prefix no longer has the
+  PDF library's files and the catalogue's images trashed as orphans. It
+  also carries 3.12.0's admin header `page_heading`: an edit page shows the
+  record's name in the bar and "Edit <name>" in the browser tab, and this
+  module's edit pages no longer carry a record crumb, so on an older core
+  they would lose the link back to the record's level. And everything else
   this module builds on: Content-Security-Policy support (`PhoenixKitWeb.CSP`,
   a CSP-clean `<.input>` and `<.preview_card>`, since 3.10.0), the machine
   API (`PhoenixKit.API.Tool`, the optional `api_tools/0` callback,
@@ -28,7 +31,7 @@ defmodule PhoenixKitCatalogue.CorePinConformanceTest do
   3.x.
   """
 
-  @must_admit ["3.12.0", "3.12.1", "3.13.0", "3.99.9"]
+  @must_admit ["3.13.0", "3.13.1", "3.14.0", "3.99.9"]
   @must_reject [
     "1.7.236",
     "2.0.0",
@@ -39,10 +42,12 @@ defmodule PhoenixKitCatalogue.CorePinConformanceTest do
     "3.10.0",
     "3.11.0",
     "3.11.9",
+    "3.12.0",
+    "3.12.9",
     "4.0.0"
   ]
 
-  test "the :phoenix_kit requirement admits every core >= 3.12.0 minor and nothing else" do
+  test "the :phoenix_kit requirement admits every core >= 3.13.0 minor and nothing else" do
     requirement = core_requirement()
 
     assert match?({:ok, _parsed}, Version.parse_requirement(requirement)),
@@ -53,7 +58,7 @@ defmodule PhoenixKitCatalogue.CorePinConformanceTest do
              "`:phoenix_kit` requirement #{inspect(requirement)} rejects core #{version}. " <>
                "A pin that excludes a core minor breaks `mix deps.get` for every host " <>
                "running this module alongside that core. Keep the floor patch-precise " <>
-               "and the ceiling open (`>= 3.12.0 and < 4.0.0`), never a three-segment `~>`."
+               "and the ceiling open (`>= 3.13.0 and < 4.0.0`), never a three-segment `~>`."
     end
 
     for version <- @must_reject do

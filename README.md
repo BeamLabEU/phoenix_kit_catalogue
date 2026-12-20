@@ -23,11 +23,11 @@ Designed for manufacturing companies (e.g. kitchen/furniture producers) that nee
 
 ## Installation
 
-Catalogues requires Elixir `~> 1.18` and PhoenixKit `>= 3.12.0 and < 4.0.0`.
+Catalogues requires Elixir `~> 1.18` and PhoenixKit `>= 3.13.0 and < 4.0.0`.
 Add the Hex dependency to your host app’s `mix.exs`.
 
 ```elixir
-{:phoenix_kit_catalogue, "~> 0.52"}
+{:phoenix_kit_catalogue, "~> 0.53"}
 ```
 
 Fetch the dependencies and apply PhoenixKit and module migrations from the host app.

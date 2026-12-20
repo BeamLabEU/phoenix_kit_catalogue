@@ -17,7 +17,7 @@ defmodule PhoenixKitCatalogue do
   ## Installation
 
   Requires Elixir 1.18 or later in the 1.x series and PhoenixKit
-  `>= 3.12.0 and < 4.0.0`. Add this dependency to the host's `mix.exs`.
+  `>= 3.13.0 and < 4.0.0`. Add this dependency to the host's `mix.exs`.
 
       {:phoenix_kit_catalogue, "~> #{@parsed_version.major}.#{@parsed_version.minor}"}
 

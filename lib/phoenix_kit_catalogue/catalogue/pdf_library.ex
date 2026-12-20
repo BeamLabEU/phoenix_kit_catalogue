@@ -203,11 +203,14 @@ defmodule PhoenixKitCatalogue.Catalogue.PdfLibrary do
   #
   # Race note: concurrent uploads of identical NEW content can both
   # miss this pre-check and both fall through to `Storage.store_file`.
-  # Core's atomic `unique_index(user_file_checksum)` resolves the
-  # same-user case (one wins, other returns `{:error, changeset}` →
-  # `{:storage_failed, _}`); the cross-user case (different actors,
-  # same content) intentionally produces two file rows because core's
-  # dedup is per-user. The catalogue's per-page-content cache
+  # Same uploader: core's unique `user_file_checksum` index lets one
+  # insert win, and the loser's insert raises `Ecto.ConstraintError`
+  # (core's file changeset declares no constraint for that index, and
+  # core's own wait-for-the-winner only wraps `store_file_in_buckets`).
+  # `store_in_core/5` catches that one conflict and reuses the winner's
+  # row, as a later upload of the same bytes would. Different uploaders
+  # intentionally produce two file rows because core's dedup is
+  # per-user. The catalogue's per-page-content cache
   # (`PdfPageContent.content_hash` PK) still dedupes the actual page
   # text storage in both cases.
   defp store_via_core(tmp_path, filename, byte_size, actor_uuid) do
@@ -218,20 +221,46 @@ defmodule PhoenixKitCatalogue.Catalogue.PdfLibrary do
         {:ok, file, :existing}
 
       nil ->
-        case Storage.store_file(tmp_path,
-               filename: filename,
-               content_type: "application/pdf",
-               size_bytes: byte_size,
-               user_uuid: actor_uuid
-             ) do
+        case store_in_core(tmp_path, filename, byte_size, actor_uuid, file_checksum) do
           # Core's per-uploader dedup answers with the uploader's own row
           # whatever its status, the trash included.
           {:ok, %{status: "trashed"} = file} -> revive_trashed_file(file, actor_uuid)
           {:ok, %{} = file} -> {:ok, attach_to_pdf_library_folder(file, actor_uuid), :new}
+          {:existing, file} -> {:ok, file, :existing}
           {:error, reason} -> {:error, {:storage_failed, reason}}
         end
     end
   end
+
+  # `Storage.store_file/2`, except that losing the race described above
+  # answers `{:existing, winner}` instead of raising. The winner's row is
+  # one insert, committed before the loser's insert gets past the index,
+  # and the winner places it in the library's folder itself. Inside a
+  # caller's transaction the failed insert has aborted it, so nothing can
+  # be read there: the error is raised as before.
+  defp store_in_core(tmp_path, filename, byte_size, actor_uuid, file_checksum) do
+    Storage.store_file(tmp_path,
+      filename: filename,
+      content_type: "application/pdf",
+      size_bytes: byte_size,
+      user_uuid: actor_uuid
+    )
+  rescue
+    error in Ecto.ConstraintError ->
+      stacktrace = __STACKTRACE__
+
+      with true <- same_upload_conflict?(error) and not repo().in_transaction?(),
+           %{} = winner <- reusable_file(file_checksum, actor_uuid) do
+        {:existing, winner}
+      else
+        _ -> reraise error, stacktrace
+      end
+  end
+
+  defp same_upload_conflict?(%Ecto.ConstraintError{type: :unique, constraint: name}),
+    do: is_binary(name) and String.ends_with?(name, "user_file_checksum_index")
+
+  defp same_upload_conflict?(_error), do: false
 
   # The uploader's own copy of these bytes sits in the trash — where
   # deleting the library's last entry for a file puts it. Pointing a new

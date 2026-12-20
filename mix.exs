@@ -1,7 +1,7 @@
 defmodule PhoenixKitCatalogue.MixProject do
   use Mix.Project
 
-  @version "0.52.1"
+  @version "0.53.0"
   @source_url "https://github.com/BeamLabEU/phoenix_kit_catalogue"
 
   def project do
@@ -98,11 +98,16 @@ defmodule PhoenixKitCatalogue.MixProject do
 
   defp deps do
     [
-      # Floor 3.12.0: the admin header's `page_heading` (an edit page shows
-      # the record's name in the bar and "Edit <name>" in the browser tab),
-      # which the form pages rely on. On an older core the bar ignores it,
-      # and the edit pages, which no longer carry a record crumb, would lose
-      # the link back to the record's level. It also carries everything the
+      # Floor 3.13.0: core's orphan-file check honours a module's
+      # `file_references/0` for a table outside `public` (a host with a
+      # schema prefix), so on an older core it could trash the PDF
+      # library's files and the item and catalogue images as orphans; and
+      # two stores of the same bytes at once no longer crash the second.
+      # It also carries 3.12.0's admin header `page_heading` (an edit page
+      # shows the record's name in the bar and "Edit <name>" in the browser
+      # tab), which the form pages rely on: on an older core the bar ignores
+      # it, and the edit pages, which no longer carry a record crumb, would
+      # lose the link back to the record's level. And everything the
       # earlier floors did: 3.10.0's Content-Security-Policy support
       # (`PhoenixKitWeb.CSP`, and a CSP-clean `<.input>` and
       # `<.preview_card>`, which this module renders), so the module works
@@ -114,7 +119,7 @@ defmodule PhoenixKitCatalogue.MixProject do
       # `expected_schema/0` callbacks.
       # Patch-precise floor in the compound form, so the ceiling stays open
       # through every core 3.x (see test/core_pin_conformance_test.exs).
-      pk_dep(:phoenix_kit, ">= 3.12.0 and < 4.0.0"),
+      pk_dep(:phoenix_kit, ">= 3.13.0 and < 4.0.0"),
       # mdex_native (pulled in transitively through phoenix_kit's mdex dep)
       # builds from source when MDEX_NATIVE_BUILD=1 is set in the
       # environment; that path requires rustler itself, not just
