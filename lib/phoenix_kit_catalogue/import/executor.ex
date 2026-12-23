@@ -572,8 +572,9 @@ defmodule PhoenixKitCatalogue.Import.Executor do
   defp count_supplier_loss(:ok, losses, _row, _result), do: losses
 
   # A changeset is not renderable on the result page; keep its messages.
+  # `create_supplier_info/2` fails only with a changeset here
+  # (`:already_linked` is not a loss and never reaches this).
   defp loss_reason(%Ecto.Changeset{} = changeset), do: format_changeset_errors(changeset)
-  defp loss_reason(reason), do: reason
 
   # One junction row per imported item/supplier pair. `create/2` refuses a
   # second CURRENT row for a pair, which is exactly right here: a file
