@@ -328,6 +328,33 @@ defmodule PhoenixKitCatalogue.Import.MapperTest do
       assert clashes == [{"uk", "год", "hour", "year"}]
     end
 
+    # The import page has its own language: the admin's UI locale must not
+    # decide how a Ukrainian file reads.
+    test "the import's language decides the label, not the UI locale" do
+      ru = fn fun -> Gettext.with_locale(PhoenixKitCatalogue.Gettext, "ru", fun) end
+      uk = fn fun -> Gettext.with_locale(PhoenixKitCatalogue.Gettext, "uk", fun) end
+
+      assert ru.(fn -> Mapper.normalize_unit("год", %{}, language: "uk") end) == "hour"
+      assert ru.(fn -> Mapper.normalize_unit("Год", %{}, language: "uk-UA") end) == "hour"
+      assert uk.(fn -> Mapper.normalize_unit("год", %{}, language: "ru") end) == "year"
+      assert uk.(fn -> Mapper.normalize_unit("год", %{}, language: "en") end) == "year"
+      # The admin's own mapping still wins.
+      assert Mapper.normalize_unit("год", %{"год" => "piece"}, language: "uk") == "piece"
+
+      mappings = [
+        %{column_index: 0, header: "Name", target: :name},
+        %{column_index: 1, header: "Unit", target: :unit},
+        %{column_index: 2, header: "Cost unit", target: :supplier_cost_unit}
+      ]
+
+      plan =
+        ru.(fn ->
+          Mapper.build_import_plan(mappings, [["Монтаж", "год", "год"]], language: "uk")
+        end)
+
+      assert [%{unit: "hour", _supplier_terms: %{"cost_unit" => "hour"}}] = plan.items
+    end
+
     test "the cost unit of a supplier row follows the locale too" do
       mappings = [
         %{column_index: 0, header: "Name", target: :name},
