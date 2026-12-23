@@ -244,6 +244,20 @@ defmodule PhoenixKitCatalogue.Web.ItemFormLiveTest do
       assert Decimal.equal?(item.discount_percentage, Decimal.new("3.25"))
     end
 
+    test "a smart item's form says why it has no price or dimensions fields", %{conn: conn} do
+      smart = fixture_catalogue(%{kind: "smart"})
+      {:ok, _view, html} = live(conn, new_item_url(smart.uuid))
+
+      assert html =~ ~s(id="smart-item-no-pricing-note")
+      refute html =~ ~s(id="item-dimensions")
+
+      standard = fixture_catalogue()
+      {:ok, _view, html} = live(conn, new_item_url(standard.uuid))
+
+      refute html =~ ~s(id="smart-item-no-pricing-note")
+      assert html =~ "Only these numbers feed the item"
+    end
+
     test "a comma or dot decimal in a smart catalogue's default value lands unrounded",
          %{conn: conn} do
       catalogue = fixture_catalogue(%{kind: "smart"})

@@ -4097,3 +4097,16 @@ msgstr ""
 
 msgid "Background AI translation, and how the lists and the item form behave"
 msgstr ""
+
+## Item form hints and the import's failed supplier rows (friction fixes)
+msgid "Only these numbers feed the item's area, volume and the size filter. Width, Height and Depth added as metadata are free text and are not used for them."
+msgstr "Only these numbers feed the item's area, volume and the size filter. Width, Height and Depth added as metadata are free text and are not used for them."
+
+msgid "Smart-catalogue items are priced by these rules, so they have no price, SKU, unit or dimensions fields."
+msgstr "Smart-catalogue items are priced by these rules, so they have no price, SKU, unit or dimensions fields."
+
+msgid "A cost per m² or m³ is converted to the item's unit through its dimensions, a cost per pack through its pack size, when the item's unit allows it."
+msgstr "A cost per m² or m³ is converted to the item's unit through its dimensions, a cost per pack through its pack size, when the item's unit allows it."
+
+msgid "Row %{row}:"
+msgstr "Row %{row}:"

@@ -4097,3 +4097,16 @@ msgstr "Nimetu"
 
 msgid "Background AI translation, and how the lists and the item form behave"
 msgstr "AI taustatõlge ning loendite ja toote vormi käitumine"
+
+## Item form hints and the import's failed supplier rows (friction fixes)
+msgid "Only these numbers feed the item's area, volume and the size filter. Width, Height and Depth added as metadata are free text and are not used for them."
+msgstr "Ainult need arvud lähevad toote pindalasse, mahtu ja suurusefiltrisse. Metaandmetena lisatud Laius, Kõrgus ja Sügavus on vaba tekst ja neid selleks ei kasutata."
+
+msgid "Smart-catalogue items are priced by these rules, so they have no price, SKU, unit or dimensions fields."
+msgstr "Nutika kataloogi tooted hinnastatakse nende reeglite järgi, seega pole neil hinna, artikli, ühiku ega mõõtmete välju."
+
+msgid "A cost per m² or m³ is converted to the item's unit through its dimensions, a cost per pack through its pack size, when the item's unit allows it."
+msgstr "Hind m² või m³ kohta arvutatakse toote ühikusse ümber toote mõõtmete kaudu, hind paki kohta pakendi suuruse kaudu, kui toote ühik seda võimaldab."
+
+msgid "Row %{row}:"
+msgstr "Rida %{row}:"

@@ -62,6 +62,17 @@ defmodule PhoenixKitCatalogue.GettextTest do
           # containing filter when items search mode replaced it,
           # 2026-08-29.)
           #
+          # The item form's hints and the import's failed supplier rows:
+          {"Only these numbers feed the item's area, volume and the size filter. Width, Height and Depth added as metadata are free text and are not used for them.",
+           "Только эти числа используются для площади, объёма и фильтра по размеру. Ширина, высота и глубина, добавленные как метаданные, — свободный текст и здесь не учитываются.",
+           "Ainult need arvud lähevad toote pindalasse, mahtu ja suurusefiltrisse. Metaandmetena lisatud Laius, Kõrgus ja Sügavus on vaba tekst ja neid selleks ei kasutata."},
+          {"Smart-catalogue items are priced by these rules, so they have no price, SKU, unit or dimensions fields.",
+           "Позиции смарт-каталога оцениваются по этим правилам, поэтому у них нет полей цены, артикула, единицы и размеров.",
+           "Nutika kataloogi tooted hinnastatakse nende reeglite järgi, seega pole neil hinna, artikli, ühiku ega mõõtmete välju."},
+          {"A cost per m² or m³ is converted to the item's unit through its dimensions, a cost per pack through its pack size, when the item's unit allows it.",
+           "Стоимость за м² или м³ пересчитывается в единицу позиции через её размеры, стоимость за уп. — через размер упаковки, если единица позиции это допускает.",
+           "Hind m² või m³ kohta arvutatakse toote ühikusse ümber toote mõõtmete kaudu, hind paki kohta pakendi suuruse kaudu, kui toote ühik seda võimaldab."},
+          {"Row %{row}:", "Строка %{row}:", "Rida %{row}:"},
           # The items search mode's strings (Max, 2026-08-29):
           {"Search for", "Что искать", "Mida otsida"},
           {"No items match.", "Нет подходящих позиций.", "Sobivaid tooteid pole."},

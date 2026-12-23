@@ -4111,3 +4111,16 @@ msgstr "Без назви"
 
 msgid "Background AI translation, and how the lists and the item form behave"
 msgstr "Фоновий переклад ШІ та поведінка списків і форми позиції"
+
+## Item form hints and the import's failed supplier rows (friction fixes)
+msgid "Only these numbers feed the item's area, volume and the size filter. Width, Height and Depth added as metadata are free text and are not used for them."
+msgstr "Лише ці числа використовуються для площі, об'єму та фільтра за розміром. Ширина, висота й глибина, додані як метадані, — довільний текст і тут не враховуються."
+
+msgid "Smart-catalogue items are priced by these rules, so they have no price, SKU, unit or dimensions fields."
+msgstr "Позиції смарт-каталогу оцінюються за цими правилами, тому в них немає полів ціни, SKU, одиниці та розмірів."
+
+msgid "A cost per m² or m³ is converted to the item's unit through its dimensions, a cost per pack through its pack size, when the item's unit allows it."
+msgstr "Вартість за м² або м³ перераховується в одиницю позиції через її розміри, вартість за уп. — через розмір упаковки, якщо одиниця позиції це дозволяє."
+
+msgid "Row %{row}:"
+msgstr "Рядок %{row}:"

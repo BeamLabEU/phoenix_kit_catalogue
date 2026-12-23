@@ -4097,3 +4097,16 @@ msgstr "Ohne Titel"
 
 msgid "Background AI translation, and how the lists and the item form behave"
 msgstr "KI-Übersetzung im Hintergrund sowie das Verhalten der Listen und des Artikelformulars"
+
+## Item form hints and the import's failed supplier rows (friction fixes)
+msgid "Only these numbers feed the item's area, volume and the size filter. Width, Height and Depth added as metadata are free text and are not used for them."
+msgstr "Nur diese Zahlen fließen in Fläche, Volumen und den Größenfilter des Artikels ein. Als Metadaten hinzugefügte Breite, Höhe und Tiefe sind Freitext und werden dafür nicht verwendet."
+
+msgid "Smart-catalogue items are priced by these rules, so they have no price, SKU, unit or dimensions fields."
+msgstr "Artikel eines Smart-Katalogs werden über diese Regeln bepreist und haben daher keine Felder für Preis, Artikelnummer, Einheit oder Maße."
+
+msgid "A cost per m² or m³ is converted to the item's unit through its dimensions, a cost per pack through its pack size, when the item's unit allows it."
+msgstr "Ein Preis pro m² oder m³ wird über die Maße des Artikels in seine Einheit umgerechnet, ein Preis pro Pkg. über die Packungsgröße, sofern die Einheit des Artikels das zulässt."
+
+msgid "Row %{row}:"
+msgstr "Zeile %{row}:"
