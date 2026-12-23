@@ -61,7 +61,7 @@ defmodule PhoenixKitCatalogue.Export.UniversalJsonTest do
       ]
 
       {filename, content, mime} = UniversalJson.render(ctx(items))
-      {:ok, filename: filename, json: Jason.decode!(IO.iodata_to_binary(content)), mime: mime}
+      {:ok, filename: filename, json: JSON.decode!(IO.iodata_to_binary(content)), mime: mime}
     end
 
     test "mime is application/json", %{mime: mime} do
@@ -144,7 +144,7 @@ defmodule PhoenixKitCatalogue.Export.UniversalJsonTest do
       ]
 
       {filename, content, mime} = UniversalJson.render(ctx(items, [cat1, cat2]))
-      {:ok, filename: filename, json: Jason.decode!(IO.iodata_to_binary(content)), mime: mime}
+      {:ok, filename: filename, json: JSON.decode!(IO.iodata_to_binary(content)), mime: mime}
     end
 
     test "filename is Catalogues.json for multiple catalogues", %{filename: filename} do
@@ -178,20 +178,20 @@ defmodule PhoenixKitCatalogue.Export.UniversalJsonTest do
   describe "render/1 edge cases" do
     test "empty items list produces empty items array" do
       {_, content, _} = UniversalJson.render(ctx([]))
-      json = Jason.decode!(IO.iodata_to_binary(content))
+      json = JSON.decode!(IO.iodata_to_binary(content))
       assert json["items"] == []
     end
 
     test "item with nil catalogue association falls back to nil" do
       item_no_cat = item(catalogue: nil)
       {_, content, _} = UniversalJson.render(ctx([item_no_cat]))
-      json = Jason.decode!(IO.iodata_to_binary(content))
+      json = JSON.decode!(IO.iodata_to_binary(content))
       assert hd(json["items"])["catalogue"] == nil
     end
 
     test "nil base_price on item becomes 0.00" do
       {_, content, _} = UniversalJson.render(ctx([item(base_price: nil)]))
-      json = Jason.decode!(IO.iodata_to_binary(content))
+      json = JSON.decode!(IO.iodata_to_binary(content))
       assert hd(json["items"])["base_price"] == "0.00"
     end
   end
@@ -221,7 +221,7 @@ defmodule PhoenixKitCatalogue.Export.UniversalJsonTest do
       {filename, content, mime} = Universal.render(:json, ctx(items))
       assert mime == "application/json"
       assert String.ends_with?(filename, ".json")
-      json = Jason.decode!(IO.iodata_to_binary(content))
+      json = JSON.decode!(IO.iodata_to_binary(content))
       assert is_list(json["catalogues"])
       assert is_list(json["items"])
     end

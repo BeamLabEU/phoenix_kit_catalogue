@@ -320,7 +320,7 @@ defmodule PhoenixKitCatalogue.Catalogue.ItemTypeTest do
       {_name, json, _mime} =
         UniversalJson.render(%{items: items, index: 1, catalogues: [ctx.goods_cat]})
 
-      by_name = json |> Jason.decode!() |> Map.fetch!("items") |> Map.new(&{&1["name"], &1})
+      by_name = json |> JSON.decode!() |> Map.fetch!("items") |> Map.new(&{&1["name"], &1})
       assert by_name["Paigaldus"]["item_type"] == "service"
       assert by_name["Panel"]["item_type"] == ""
     end

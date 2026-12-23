@@ -30,7 +30,7 @@ defmodule PhoenixKitCatalogue.Import.DependencyImportTest do
 
     test "reads the export's own JSON list" do
       json =
-        Jason.encode!([
+        JSON.encode!([
           %{
             "type" => "catalogue",
             "uuid" => "u",
@@ -66,7 +66,7 @@ defmodule PhoenixKitCatalogue.Import.DependencyImportTest do
 
       assert {:error, _} =
                DependencyCell.parse(
-                 Jason.encode!([
+                 JSON.encode!([
                    %{"type" => "item", "sku" => "A", "quantity" => 1, "note" => long_note}
                  ])
                )
@@ -189,7 +189,7 @@ defmodule PhoenixKitCatalogue.Import.DependencyImportTest do
     end
 
     test "the JSON carries the notes and the dependencies", %{json: json} do
-      payload = Jason.decode!(json)
+      payload = JSON.decode!(json)
 
       assert %{"ai_notes" => "Back office"} =
                Enum.find(payload["catalogues"], &(&1["name"] == "Screws"))
@@ -246,7 +246,7 @@ defmodule PhoenixKitCatalogue.Import.DependencyImportTest do
       target = fixture_catalogue(%{name: "Elsewhere"})
       {:ok, _} = Catalogue.trash_item(ctx.screw)
 
-      payload = Jason.decode!(ctx.json)
+      payload = JSON.decode!(ctx.json)
       items = Enum.filter(payload["items"], &(&1["name"] == "Lazy susan"))
       # Strip the uuid so only the SKU, now trashed, can find it.
       [susan] =
@@ -255,7 +255,7 @@ defmodule PhoenixKitCatalogue.Import.DependencyImportTest do
         end)
 
       {:ok, parsed} =
-        Universal.parse(Jason.encode!(%{"items" => [susan]}), "x.json", :json)
+        Universal.parse(JSON.encode!(%{"items" => [susan]}), "x.json", :json)
 
       plan = Mapper.build_import_plan(Mapper.auto_detect_mappings(parsed.headers), parsed.rows)
       result = Executor.execute(plan, target.uuid, nil)
@@ -271,7 +271,7 @@ defmodule PhoenixKitCatalogue.Import.DependencyImportTest do
 
       {:ok, parsed} =
         Universal.parse(
-          Jason.encode!(%{
+          JSON.encode!(%{
             "items" => [
               %{
                 "name" => "Shelf",

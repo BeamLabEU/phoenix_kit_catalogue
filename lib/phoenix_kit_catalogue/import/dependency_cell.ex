@@ -63,7 +63,7 @@ defmodule PhoenixKitCatalogue.Import.DependencyCell do
   end
 
   defp parse_json(json) do
-    case Jason.decode(json) do
+    case JSON.decode(json) do
       {:ok, list} when is_list(list) -> collect(list, &json_ref/1)
       _ -> {:error, String.slice(json, 0, 60)}
     end
@@ -158,5 +158,5 @@ defmodule PhoenixKitCatalogue.Import.DependencyCell do
   defp text(_value), do: nil
 
   defp describe(entry) when is_binary(entry), do: String.slice(entry, 0, 60)
-  defp describe(entry), do: entry |> Jason.encode!() |> String.slice(0, 60)
+  defp describe(entry), do: entry |> JSON.encode!() |> String.slice(0, 60)
 end

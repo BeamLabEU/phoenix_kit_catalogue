@@ -88,7 +88,7 @@ defmodule PhoenixKitCatalogue.Catalogue.ItemPaging do
   @spec decode_cursor(term()) :: {:ok, {DateTime.t(), Ecto.UUID.t()}} | :error
   def decode_cursor(cursor) when is_binary(cursor) do
     with {:ok, json} <- Base.url_decode64(cursor, padding: false),
-         {:ok, [at, uuid]} when is_binary(at) and is_binary(uuid) <- Jason.decode(json),
+         {:ok, [at, uuid]} when is_binary(at) and is_binary(uuid) <- JSON.decode(json),
          {:ok, at, _offset} <- DateTime.from_iso8601(at),
          true <- at.year in @year_range,
          {:ok, uuid} <- Ecto.UUID.cast(uuid) do
@@ -101,7 +101,7 @@ defmodule PhoenixKitCatalogue.Catalogue.ItemPaging do
   def decode_cursor(_other), do: :error
 
   defp encode_cursor(%Item{updated_at: at, uuid: uuid}) do
-    Base.url_encode64(Jason.encode!([DateTime.to_iso8601(at), uuid]), padding: false)
+    Base.url_encode64(JSON.encode!([DateTime.to_iso8601(at), uuid]), padding: false)
   end
 
   defp clamp(limit) when is_integer(limit), do: limit |> max(1) |> min(@max_limit)

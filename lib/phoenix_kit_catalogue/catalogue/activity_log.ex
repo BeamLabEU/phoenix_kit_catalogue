@@ -226,7 +226,7 @@ defmodule PhoenixKitCatalogue.Catalogue.ActivityLog do
   defp dig(_other, _path), do: nil
 
   defp data_display(value) when is_map(value) or is_list(value),
-    do: value |> Jason.encode!() |> clip()
+    do: value |> JSON.encode!() |> clip()
 
   defp data_display(value), do: value |> display_value() |> clip()
 

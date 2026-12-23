@@ -87,8 +87,8 @@ defmodule PhoenixKitCatalogue.Web.ExtensionSlotTest do
   defp normalize_labels(json) do
     json
     |> String.replace("&quot;", "\"")
-    |> Jason.decode!()
-    |> Jason.encode!()
+    |> JSON.decode!()
+    |> JSON.encode!()
     |> String.replace("\"", "&quot;")
   end
 
