@@ -378,7 +378,7 @@ defmodule PhoenixKitCatalogue.Import.EncodingTest do
     end
 
     test "bytes that are not JSON are an error, not a raise" do
-      assert {:error, %Jason.DecodeError{}} =
+      assert {:error, :bad_json_shape} =
                Universal.parse(<<0xFF, 0xFE, 0x00>>, "x.json", :json)
     end
   end

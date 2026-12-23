@@ -337,7 +337,7 @@ defmodule PhoenixKitCatalogue.ItemPagingTest do
       for year <- ["-9999", "-4713", "0000"] do
         forged =
           Base.url_encode64(
-            Jason.encode!(["#{year}-01-01T00:00:00Z", Ecto.UUID.generate()]),
+            JSON.encode!(["#{year}-01-01T00:00:00Z", Ecto.UUID.generate()]),
             padding: false
           )
 
@@ -347,7 +347,7 @@ defmodule PhoenixKitCatalogue.ItemPagingTest do
 
     test "a year above 9999 is :error" do
       for iso <- ["10000-01-01T00:00:00Z", "9999-12-31T23:59:59-01:00"] do
-        forged = Base.url_encode64(Jason.encode!([iso, Ecto.UUID.generate()]), padding: false)
+        forged = Base.url_encode64(JSON.encode!([iso, Ecto.UUID.generate()]), padding: false)
 
         assert Catalogue.decode_items_cursor(forged) == :error, "accepted #{iso}"
       end

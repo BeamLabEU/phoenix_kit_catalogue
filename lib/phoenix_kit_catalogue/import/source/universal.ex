@@ -45,10 +45,9 @@ defmodule PhoenixKitCatalogue.Import.Source.Universal do
   @plain_headers @item_headers
 
   defp parse_json(binary) do
-    case Jason.decode(binary) do
+    case JSON.decode(binary) do
       {:ok, %{"items" => items}} when is_list(items) -> rows_from_items(items)
-      {:ok, _} -> {:error, :bad_json_shape}
-      err -> err
+      _other_shape_or_not_json -> {:error, :bad_json_shape}
     end
   end
 
@@ -76,7 +75,7 @@ defmodule PhoenixKitCatalogue.Import.Source.Universal do
   # mapper as the list's own JSON text (`Import.DependencyCell` reads it).
   defp cell(item, "dependencies") do
     case item["dependencies"] do
-      list when is_list(list) and list != [] -> Jason.encode!(list)
+      list when is_list(list) and list != [] -> JSON.encode!(list)
       _ -> ""
     end
   end

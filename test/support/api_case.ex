@@ -73,7 +73,7 @@ defmodule PhoenixKitCatalogue.Test.ApiCase do
 
   def call(name, input, overrides \\ %{}) do
     tool = tool!(name)
-    input = input |> Jason.encode!() |> Jason.decode!()
+    input = input |> JSON.encode!() |> JSON.decode!()
 
     case Executor.validate_input(tool, input) do
       {:ok, valid} ->

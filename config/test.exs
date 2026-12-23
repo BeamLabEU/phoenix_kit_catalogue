@@ -55,6 +55,6 @@ config :phoenix_kit_catalogue, PhoenixKitCatalogue.Test.Endpoint,
   # `file_input/3` + `render_upload/3` against the test Endpoint.
   pubsub_server: PhoenixKit.PubSub
 
-config :phoenix, :json_library, Jason
+config :phoenix, :json_library, JSON
 
 config :logger, level: :warning

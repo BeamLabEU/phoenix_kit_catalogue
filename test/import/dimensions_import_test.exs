@@ -423,7 +423,7 @@ defmodule PhoenixKitCatalogue.Import.DimensionsImportTest do
     end
 
     test "the export carries the sizes and every supplier row, the primary first", %{json: json} do
-      payload = Jason.decode!(json)
+      payload = JSON.decode!(json)
       ply = Enum.find(payload["items"], &(&1["sku"] == "BP-65"))
 
       assert ply["length_mm"] == "1250"
@@ -498,7 +498,7 @@ defmodule PhoenixKitCatalogue.Import.DimensionsImportTest do
 
     test "a file from before these fields still imports", %{} do
       old =
-        Jason.encode!(%{
+        JSON.encode!(%{
           "items" => [
             %{"name" => "Old", "sku" => "O-1", "base_price" => "10.00", "unit" => "piece"}
           ]
@@ -514,7 +514,7 @@ defmodule PhoenixKitCatalogue.Import.DimensionsImportTest do
 
     test "a suppliers value that is not a list of plain objects is not this format" do
       for bad <- [%{"a" => 1}, ["x"], [%{"name" => %{"nested" => true}}]] do
-        json = Jason.encode!(%{"items" => [%{"name" => "X", "suppliers" => bad}]})
+        json = JSON.encode!(%{"items" => [%{"name" => "X", "suppliers" => bad}]})
         assert Universal.parse(json, "bad.json", :json) == {:error, :bad_json_shape}
       end
     end

@@ -45,6 +45,7 @@ defmodule PhoenixKitCatalogue.Export.UniversalJson do
   `"Catalogues 2026-06-26 19-19.json"`.
   """
 
+  alias PhoenixKit.Utils.Json
   alias PhoenixKitCatalogue.Export.Pro100
 
   @doc """
@@ -74,7 +75,7 @@ defmodule PhoenixKitCatalogue.Export.UniversalJson do
     }
 
     filename = build_filename(catalogues, Pro100.datetime_str(index))
-    json = Jason.encode!(payload, pretty: true)
+    json = Json.encode_pretty!(payload)
     {filename, json, "application/json"}
   end
 

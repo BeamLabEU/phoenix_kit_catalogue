@@ -821,18 +821,18 @@ defmodule PhoenixKitCatalogue.Web.Components.BrowseTest do
 
         # What the document's keydown listener does.
         {"key", key} ->
-          "if (#{Jason.encode!(key)} === 'Enter') pkc.zeroEnter(el);"
+          "if (#{JSON.encode!(key)} === 'Enter') pkc.zeroEnter(el);"
 
         {"type", text} ->
-          "el.value = #{Jason.encode!(text)}; typing = true; el.dispatchEvent(new Event('input')); typing = false;"
+          "el.value = #{JSON.encode!(text)}; typing = true; el.dispatchEvent(new Event('input')); typing = false;"
       end)
 
     # The file is a browser script: give it the two globals it touches at load.
     script = """
     globalThis.window = {addEventListener() {}, __pkcDeclaredHandlers: true};
     globalThis.document = {addEventListener() {}};
-    const pkc = require(#{Jason.encode!(Path.expand("priv/static/assets/phoenix_kit_catalogue.js"))});
-    const el = Object.assign(new EventTarget(), {value: #{Jason.encode!(value)}, readOnly: false});
+    const pkc = require(#{JSON.encode!(Path.expand("priv/static/assets/phoenix_kit_catalogue.js"))});
+    const el = Object.assign(new EventTarget(), {value: #{JSON.encode!(value)}, readOnly: false});
     let own = 0, typing = false, focused;
     el.addEventListener('input', () => { if (!typing) own++ });
     #{js_steps}
@@ -840,6 +840,6 @@ defmodule PhoenixKitCatalogue.Web.Components.BrowseTest do
     """
 
     {out, 0} = System.cmd(node, ["-e", script])
-    Jason.decode!(out)
+    JSON.decode!(out)
   end
 end
