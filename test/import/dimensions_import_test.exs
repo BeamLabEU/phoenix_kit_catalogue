@@ -359,6 +359,11 @@ defmodule PhoenixKitCatalogue.Import.DimensionsImportTest do
       assert result.created == 2
       assert result.supplier_rows_failed == 1
       assert result.supplier_values_skipped == 0
+      # The report names the row and the item, not just the count.
+      assert [{2, "Row lost", lost_uuid, reason}] = result.supplier_failures
+      # A changeset is flattened to its messages, so the result page can render it.
+      assert is_binary(reason) and reason =~ "unit_cost"
+      assert is_binary(lost_uuid)
       assert log =~ "could not attach supplier"
 
       [kept] = Catalogue.search_items("Row kept", catalogue_uuids: [target.uuid])

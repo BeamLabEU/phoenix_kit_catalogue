@@ -213,7 +213,7 @@ defmodule PhoenixKitCatalogue.Web.ImportLive do
         |> Enum.each(fn {row, idx} -> :ets.insert(socket.assigns.ets_table, {idx, row}) end)
 
         mappings = Mapper.auto_detect_mappings(data.headers)
-        {unit_values, unit_map} = detect_unit_values(mappings, data.rows)
+        {unit_values, unit_map} = detect_unit_values(mappings, data.rows, import_language(socket))
 
         {:noreply,
          socket
@@ -407,7 +407,7 @@ defmodule PhoenixKitCatalogue.Web.ImportLive do
   end
 
   def handle_event("switch_language", %{"lang" => lang_code}, socket) do
-    {:noreply, assign(socket, :current_lang, lang_code)}
+    {:noreply, socket |> assign(:current_lang, lang_code) |> redefault_unit_map(socket)}
   end
 
   def handle_event("set_duplicate_mode", %{"mode" => mode}, socket) do
@@ -865,7 +865,7 @@ defmodule PhoenixKitCatalogue.Web.ImportLive do
         mappings = Mapper.auto_detect_mappings(data.headers)
 
         # Find unit column and extract unique values
-        {unit_values, unit_map} = detect_unit_values(mappings, data.rows)
+        {unit_values, unit_map} = detect_unit_values(mappings, data.rows, import_language(socket))
 
         {:noreply,
          socket
@@ -962,7 +962,7 @@ defmodule PhoenixKitCatalogue.Web.ImportLive do
 
   defp recalculate_unit_values(socket, mappings) do
     rows = ets_to_rows(socket.assigns.ets_table)
-    {unit_values, unit_map} = detect_unit_values(mappings, rows)
+    {unit_values, unit_map} = detect_unit_values(mappings, rows, import_language(socket))
 
     assign(socket,
       column_mappings: mappings,
@@ -973,6 +973,23 @@ defmodule PhoenixKitCatalogue.Web.ImportLive do
           else: unit_map
         )
     )
+  end
+
+  # A new import language re-reads the unit defaults the admin has not
+  # changed; a value they mapped by hand keeps their choice.
+  defp redefault_unit_map(socket, before) do
+    values = socket.assigns.unit_values
+    old_defaults = default_unit_map(values, import_language(before))
+    new_defaults = default_unit_map(values, import_language(socket))
+
+    unit_map =
+      Map.new(socket.assigns.unit_map, fn {value, unit} ->
+        if Map.get(old_defaults, value) == unit,
+          do: {value, Map.get(new_defaults, value, unit)},
+          else: {value, unit}
+      end)
+
+    assign(socket, :unit_map, unit_map)
   end
 
   defp apply_unit_map_changes(socket, unit_params)
@@ -1145,9 +1162,12 @@ defmodule PhoenixKitCatalogue.Web.ImportLive do
   defp build_confirm_step(socket) do
     rows = ets_to_rows(socket.assigns.ets_table)
 
+    import_lang = import_language(socket)
+
     import_plan =
       Mapper.build_import_plan(socket.assigns.column_mappings, rows,
-        unit_map: socket.assigns.unit_map
+        unit_map: socket.assigns.unit_map,
+        language: import_lang
       )
 
     file_duplicates = Mapper.detect_file_duplicates(rows)
@@ -1159,9 +1179,6 @@ defmodule PhoenixKitCatalogue.Web.ImportLive do
       if socket.assigns.import_category_mode == :existing,
         do: socket.assigns.import_category_uuid,
         else: nil
-
-    import_lang =
-      if socket.assigns.multilang_enabled, do: socket.assigns.current_lang, else: nil
 
     existing_duplicates =
       Mapper.detect_existing_duplicates(import_plan, socket.assigns.selected_catalogue.uuid,
@@ -1521,7 +1538,8 @@ defmodule PhoenixKitCatalogue.Web.ImportLive do
                  dependencies_linked: 0,
                  dependencies_unresolved: [],
                  supplier_values_skipped: 0,
-                 supplier_rows_failed: 0
+                 supplier_rows_failed: 0,
+                 supplier_failures: []
                }}
             )
 
@@ -2818,9 +2836,16 @@ defmodule PhoenixKitCatalogue.Web.ImportLive do
           class="alert alert-warning max-w-md"
         >
           <.icon name="hero-exclamation-triangle" class="w-5 h-5 shrink-0" />
-          <p class="text-sm">
-            {Gettext.gettext(PhoenixKitCatalogue.Gettext, "Rows whose supplier could not be saved: %{count}", count: @import_result.supplier_rows_failed)}
-          </p>
+          <div class="text-sm">
+            <p>
+              {Gettext.gettext(PhoenixKitCatalogue.Gettext, "Rows whose supplier could not be saved: %{count}", count: @import_result.supplier_rows_failed)}
+            </p>
+            <p :for={{row_idx, name, item_uuid, reason} <- Enum.take(Map.get(@import_result, :supplier_failures, []), 10)}>
+              {Gettext.gettext(PhoenixKitCatalogue.Gettext, "Row %{row}:", row: row_idx)}
+              <.link navigate={Paths.item_edit(item_uuid)} class="link">{name}</.link>
+              — {translate_error(reason)}
+            </p>
+          </div>
         </div>
 
         <div :if={@import_result && @import_result.errors != []} class="alert alert-error max-w-md">
@@ -3288,7 +3313,9 @@ defmodule PhoenixKitCatalogue.Web.ImportLive do
     Mapper.unique_column_values(rows, col_idx)
   end
 
-  defp detect_unit_values(mappings, rows) do
+  # The unit-mapping step's defaults read each value in the import's
+  # language (a bare "год" is an hour in Ukrainian, a year in Russian).
+  defp detect_unit_values(mappings, rows, language) do
     unit_mapping = Enum.find(mappings, &(&1.target == :unit))
 
     case unit_mapping do
@@ -3297,9 +3324,17 @@ defmodule PhoenixKitCatalogue.Web.ImportLive do
 
       %{column_index: idx} ->
         values = Mapper.unique_column_values(rows, idx)
-        default_map = Map.new(values, fn v -> {v, Mapper.normalize_unit(v)} end)
-        {values, default_map}
+        {values, default_unit_map(values, language)}
     end
+  end
+
+  defp default_unit_map(values, language),
+    do: Map.new(values, fn v -> {v, Mapper.normalize_unit(v, %{}, language: language)} end)
+
+  # The import's content language; nil without multilang (the labels are
+  # then read in the admin's own locale).
+  defp import_language(socket) do
+    if socket.assigns[:multilang_enabled], do: socket.assigns[:current_lang], else: nil
   end
 
   defp ets_to_rows(nil), do: []
@@ -3372,7 +3407,7 @@ defmodule PhoenixKitCatalogue.Web.ImportLive do
 
     # Update unit values if unit column changed
     rows = ets_to_rows(socket.assigns.ets_table)
-    {unit_values, unit_map} = detect_unit_values(mappings, rows)
+    {unit_values, unit_map} = detect_unit_values(mappings, rows, import_language(socket))
 
     {:noreply,
      assign(socket,
@@ -3498,6 +3533,10 @@ defmodule PhoenixKitCatalogue.Web.ImportLive do
       "dependencies_unresolved" => length(result[:dependencies_unresolved] || []),
       "supplier_values_skipped" => count_field(result, :supplier_values_skipped),
       "supplier_rows_failed" => count_field(result, :supplier_rows_failed),
+      # The file rows (first 50) whose supplier did not save, so the
+      # catalogue's Events page can say which ones.
+      "supplier_failed_rows" =>
+        (result[:supplier_failures] || []) |> Enum.take(50) |> Enum.map(&elem(&1, 0)),
       "errors" => length(result[:errors] || [])
     })
   end

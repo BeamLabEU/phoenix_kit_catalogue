@@ -25,6 +25,7 @@ defmodule PhoenixKitCatalogue.Import.Executor do
           dependencies_linked: non_neg_integer(),
           supplier_values_skipped: non_neg_integer(),
           supplier_rows_failed: non_neg_integer(),
+          supplier_failures: [{non_neg_integer(), String.t(), String.t(), term()}],
           dependencies_unresolved: [
             {non_neg_integer(), String.t(), :not_found | :ambiguous | :not_saved}
           ]
@@ -134,10 +135,10 @@ defmodule PhoenixKitCatalogue.Import.Executor do
     # Phase 2: Create items, accumulating M:N link pairs along the way
     supplier_names = supplier_names(supplier_lookup, fixed_supplier_uuid)
     total = length(import_plan.items)
-    initial_acc = {{0, [], MapSet.new(), MapSet.new()}, [], {0, 0}}
+    initial_acc = {{0, [], MapSet.new(), MapSet.new()}, [], {0, []}}
 
     {{created, errors, link_pairs, manufacturers_touched}, pending_dependencies,
-     {supplier_values_skipped, supplier_rows_failed}} =
+     {supplier_values_skipped, supplier_failures}} =
       import_plan.items
       |> Enum.with_index(1)
       |> Enum.reduce(initial_acc, fn {item_attrs, idx},
@@ -172,7 +173,7 @@ defmodule PhoenixKitCatalogue.Import.Executor do
         supplier_losses =
           result
           |> attach_supplier(sup_ref, supplier_names, supplier_terms, activity_opts)
-          |> count_supplier_loss(supplier_losses)
+          |> count_supplier_loss(supplier_losses, source_row, result)
 
         maybe_notify(notify_pid, {:import_progress, idx, total})
 
@@ -207,7 +208,8 @@ defmodule PhoenixKitCatalogue.Import.Executor do
       dependencies_linked: dependencies_linked,
       dependencies_unresolved: dependencies_unresolved,
       supplier_values_skipped: supplier_values_skipped,
-      supplier_rows_failed: supplier_rows_failed
+      supplier_rows_failed: length(supplier_failures),
+      supplier_failures: Enum.reverse(supplier_failures)
     }
 
     # Roll-up broadcast: per-row events were suppressed via
@@ -559,9 +561,19 @@ defmodule PhoenixKitCatalogue.Import.Executor do
     |> Map.put(:manufacturer_source, source)
   end
 
-  defp count_supplier_loss(:skipped, {skipped, failed}), do: {skipped + 1, failed}
-  defp count_supplier_loss(:failed, {skipped, failed}), do: {skipped, failed + 1}
-  defp count_supplier_loss(:ok, losses), do: losses
+  # A failed row is kept as `{file row, item name, item uuid, reason}` so
+  # the report can name the items that lost their supplier.
+  defp count_supplier_loss(:skipped, {skipped, failed}, _row, _result),
+    do: {skipped + 1, failed}
+
+  defp count_supplier_loss({:failed, reason}, {skipped, failed}, row, {:ok, item}),
+    do: {skipped, [{row, item.name, item.uuid, loss_reason(reason)} | failed]}
+
+  # A changeset is not renderable on the result page; keep its messages.
+  defp loss_reason(%Ecto.Changeset{} = changeset), do: format_changeset_errors(changeset)
+  defp loss_reason(reason), do: reason
+
+  defp count_supplier_loss(:ok, losses, _row, _result), do: losses
 
   # One junction row per imported item/supplier pair. `create/2` refuses a
   # second CURRENT row for a pair, which is exactly right here: a file
@@ -573,8 +585,9 @@ defmodule PhoenixKitCatalogue.Import.Executor do
   # and no supplier — no column, a blank cell, no fixed supplier — writes
   # none of them and answers `:skipped`; the result counts those rows
   # (`supplier_values_skipped`) and the log names the item. A row with a
-  # supplier whose link does not save answers `:failed`
-  # (`supplier_rows_failed`): the item stays, without that supplier.
+  # supplier whose link does not save answers `{:failed, reason}`
+  # (`supplier_rows_failed`, `supplier_failures`): the item stays, without
+  # that supplier.
   defp attach_supplier(result, supplier_ref, names, terms, activity_opts)
 
   defp attach_supplier(
@@ -608,7 +621,7 @@ defmodule PhoenixKitCatalogue.Import.Executor do
           "Import: could not attach supplier to item #{item_uuid}: #{inspect(reason)}"
         )
 
-        :failed
+        {:failed, reason}
     end
   end
 

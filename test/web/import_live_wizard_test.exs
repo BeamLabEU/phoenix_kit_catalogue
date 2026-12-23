@@ -118,15 +118,22 @@ defmodule PhoenixKitCatalogue.Web.ImportLiveWizardTest do
            errors: [],
            categories_created: 0,
            supplier_values_skipped: 2,
-           supplier_rows_failed: 1
+           supplier_rows_failed: 1,
+           supplier_failures: [
+             {7, "Oak board", "0190f0c4-0000-7000-8000-000000000001", :not_found}
+           ]
          }}
       )
 
       assert view |> element("#import-supplier-values-skipped") |> render() =~
                "Rows whose supplier values were skipped (no supplier): 2"
 
-      assert view |> element("#import-supplier-rows-failed") |> render() =~
-               "Rows whose supplier could not be saved: 1"
+      failed = view |> element("#import-supplier-rows-failed") |> render()
+      assert failed =~ "Rows whose supplier could not be saved: 1"
+      # Each failed row is named, with a link to its item.
+      assert failed =~ "Row 7:"
+      assert failed =~ "Oak board"
+      assert failed =~ "/items/0190f0c4-0000-7000-8000-000000000001/edit"
     end
 
     test "the size and supplier-row targets can be picked for a column",
@@ -296,6 +303,30 @@ defmodule PhoenixKitCatalogue.Web.ImportLiveWizardTest do
   end
 
   describe "language + duplicate mode toggles" do
+    test "switching the import language re-reads the unit defaults the admin left alone",
+         %{conn: conn, catalogue: cat} do
+      view = mount_at_map_step(conn, cat)
+
+      :sys.replace_state(view.pid, fn state ->
+        assigns =
+          Map.merge(state.socket.assigns, %{
+            multilang_enabled: true,
+            current_lang: "en",
+            unit_values: ["год", "kast"],
+            # "kast" was mapped by hand; "год" is still the English-read default.
+            unit_map: %{"год" => "year", "kast" => "pack"}
+          })
+
+        put_in(state.socket.assigns, assigns)
+      end)
+
+      render_change(view, "switch_language", %{"lang" => "uk"})
+      assert current_assigns(view).unit_map == %{"год" => "hour", "kast" => "pack"}
+
+      render_change(view, "switch_language", %{"lang" => "ru"})
+      assert current_assigns(view).unit_map == %{"год" => "year", "kast" => "pack"}
+    end
+
     test "switch_language sets the active language", %{conn: conn, catalogue: cat} do
       view = mount_at_map_step(conn, cat)
 
