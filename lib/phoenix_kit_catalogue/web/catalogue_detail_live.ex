@@ -6778,7 +6778,7 @@ defmodule PhoenixKitCatalogue.Web.CatalogueDetailLive do
       </div>
       <div
         :for={field <- SizeFilter.fields()}
-        class="grid grid-cols-[5rem_1fr_1fr] items-center gap-2"
+        class="grid grid-cols-[7rem_1fr_1fr] items-center gap-2"
       >
         <span class="text-sm text-base-content/70">{size_filter_label(field)}</span>
         <input
