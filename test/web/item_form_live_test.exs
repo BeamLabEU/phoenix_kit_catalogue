@@ -1980,6 +1980,8 @@ defmodule PhoenixKitCatalogue.Web.ItemFormLiveTest do
       assert html =~ ~s(<option value="m3">m³</option>)
       assert html =~ ~s(<option value="pack">pack</option>)
       refute html =~ ~s(<option value="sheet">)
+      # What a cost unit other than the item's own does to the cost.
+      assert html =~ "A cost per m² or m³ is converted"
 
       html =
         render_click(view, "save_supplier_info", %{
