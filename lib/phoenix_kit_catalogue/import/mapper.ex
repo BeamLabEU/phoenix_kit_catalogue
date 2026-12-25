@@ -96,7 +96,7 @@ defmodule PhoenixKitCatalogue.Import.Mapper do
     # The plural and written-out forms, as the newer time units below have
     # them. "год." with its full stop is the Ukrainian hour; the bare "год"
     # is the Russian year here and the hour only under the Ukrainian locale
-    # (see `aliased_unit/1`).
+    # (see `aliased_unit/2`).
     "hours" => "hour",
     "tunnid" => "hour",
     "часа" => "hour",
