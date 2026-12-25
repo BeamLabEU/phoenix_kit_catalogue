@@ -2842,7 +2842,7 @@ defmodule PhoenixKitCatalogue.Web.ImportLive do
             </p>
             <p :for={{row_idx, name, item_uuid, reason} <- Enum.take(Map.get(@import_result, :supplier_failures, []), 10)}>
               {Gettext.gettext(PhoenixKitCatalogue.Gettext, "Row %{row}:", row: row_idx)}
-              <.link navigate={Paths.item_edit(item_uuid)} class="link">{name}</.link>
+              <.link href={Paths.item_edit(item_uuid)} target="_blank" rel="noopener" class="link">{name}</.link>
               — {translate_error(reason)}
             </p>
           </div>
@@ -3522,7 +3522,7 @@ defmodule PhoenixKitCatalogue.Web.ImportLive do
   # map straight to core left the row without the catalogue's module key,
   # so the catalogue's Events page never showed a finished import.
   defp log_import_completed(context, result) do
-    log_import_outcome(context, "import.completed", %{
+    counts = %{
       "items_created" => count_field(result, :created),
       "categories_created" => count_field(result, :categories_created),
       "manufacturers_created" => count_field(result, :manufacturers_created),
@@ -3533,12 +3533,24 @@ defmodule PhoenixKitCatalogue.Web.ImportLive do
       "dependencies_unresolved" => length(result[:dependencies_unresolved] || []),
       "supplier_values_skipped" => count_field(result, :supplier_values_skipped),
       "supplier_rows_failed" => count_field(result, :supplier_rows_failed),
-      # The file rows (first 50) whose supplier did not save, so the
-      # catalogue's Events page can say which ones.
-      "supplier_failed_rows" =>
-        (result[:supplier_failures] || []) |> Enum.take(50) |> Enum.map(&elem(&1, 0)),
       "errors" => length(result[:errors] || [])
-    })
+    }
+
+    log_import_outcome(context, "import.completed", put_supplier_failed_rows(counts, result))
+  end
+
+  # The file rows (first 50) whose supplier did not save, so the catalogue's
+  # Events page can say which ones. No key when none did: the page would
+  # print an empty list as a label with nothing after it.
+  defp put_supplier_failed_rows(metadata, result) do
+    case result[:supplier_failures] || [] do
+      [] ->
+        metadata
+
+      failures ->
+        rows = failures |> Enum.take(50) |> Enum.map(&elem(&1, 0))
+        Map.put(metadata, "supplier_failed_rows", rows)
+    end
   end
 
   defp log_import_failed(context, reason),
