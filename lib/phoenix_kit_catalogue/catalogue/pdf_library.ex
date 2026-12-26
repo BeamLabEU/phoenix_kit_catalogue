@@ -89,7 +89,11 @@ defmodule PhoenixKitCatalogue.Catalogue.PdfLibrary do
 
     * `:status` — filter to a status string (`"active"` / `"trashed"`).
       Pass `nil` to include all. Defaults to `"active"`.
+    * `:search` — a filename fragment (case-insensitive); blank = all
     * `:limit` (default 100), `:offset` (default 0)
+
+  Ties on `inserted_at` are broken by uuid, so paging with `:offset`
+  neither skips nor repeats a row.
   """
   @spec list_pdfs(keyword()) :: [Pdf.t()]
   def list_pdfs(opts \\ []) do
@@ -99,23 +103,40 @@ defmodule PhoenixKitCatalogue.Catalogue.PdfLibrary do
 
     Pdf
     |> by_status(status)
-    |> order_by([p], desc: p.inserted_at)
+    |> by_filename(Keyword.get(opts, :search))
+    |> order_by([p], desc: p.inserted_at, desc: p.uuid)
     |> limit(^limit)
     |> offset(^offset)
     |> repo().all()
     |> repo().preload(:extraction)
   end
 
-  @doc "Returns the total PDF count, matching the optional status filter."
+  @doc "Returns the total PDF count, matching the optional status and `:search` filters."
   @spec count_pdfs(keyword()) :: non_neg_integer()
   def count_pdfs(opts \\ []) do
     status = Keyword.get(opts, :status, "active")
 
     Pdf
     |> by_status(status)
+    |> by_filename(Keyword.get(opts, :search))
     |> select([p], count(p.uuid))
     |> repo().one()
   end
+
+  # The filename search runs in the query, so it reaches every PDF and not
+  # only the page on screen. `%`, `_` and a backslash in the needle are literal.
+  defp by_filename(query, search) when is_binary(search) do
+    case String.trim(search) do
+      "" ->
+        query
+
+      needle ->
+        pattern = "%" <> String.replace(needle, ~r/[\\%_]/, "\\\\\\0") <> "%"
+        where(query, [p], ilike(p.original_filename, ^pattern))
+    end
+  end
+
+  defp by_filename(query, _search), do: query
 
   defp by_status(query, nil), do: query
   defp by_status(query, status), do: where(query, [p], p.status == ^status)

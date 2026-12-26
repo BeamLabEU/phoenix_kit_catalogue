@@ -23,6 +23,7 @@ defmodule PhoenixKitCatalogue.Web.PdfLibraryLive do
   import PhoenixKitWeb.Components.Core.FileUpload, only: [file_upload: 1]
   import PhoenixKitWeb.Components.Core.TableDefault
   import PhoenixKitWeb.Components.Core.TableRowMenu
+  import PhoenixKitWeb.Components.Core.Pagination, only: [load_more: 1]
 
   import PhoenixKitCatalogue.Web.Components,
     only: [view_toggle_instant: 1, view_storage_key: 0, actions_header_cell: 1]
@@ -34,7 +35,6 @@ defmodule PhoenixKitCatalogue.Web.PdfLibraryLive do
   alias PhoenixKitCatalogue.Web.Components, as: Shared
   alias PhoenixKitCatalogue.Web.Helpers
   alias PhoenixKitCatalogue.Web.Settings, as: CatalogueSettings
-  alias PhoenixKitCatalogue.Web.TableQuery
   alias PhoenixKitCatalogue.Web.ViewConfig
 
   # PhoenixKit auto-applies its admin chrome layout to external module admin
@@ -54,6 +54,8 @@ defmodule PhoenixKitCatalogue.Web.PdfLibraryLive do
   # `max_frame_size`.
   @upload_chunk_size 5_000_000
   @max_concurrent_uploads 5
+  # PDFs read per page; the next page is "Load more" (or the scroll).
+  @page_size 100
 
   @impl true
   def mount(_params, _session, socket) do
@@ -71,6 +73,7 @@ defmodule PhoenixKitCatalogue.Web.PdfLibraryLive do
        # Module-wide view preference, shared with every catalogue page.
        view_mode: ViewConfig.load_view(socket.assigns[:phoenix_kit_current_user]),
        pdfs: [],
+       pdfs_total: 0,
        upload_error: nil,
        show_content_search: false
      )
@@ -89,17 +92,16 @@ defmodule PhoenixKitCatalogue.Web.PdfLibraryLive do
 
   @impl true
   def handle_url_state(state, socket) do
-    # Only the status filter decides which rows come back — the search is
-    # applied client-side by filter_by_search/2 at render. Reloading on a
-    # search change would re-run list_pdfs/1 once per debounce pause for a
-    # byte-identical result, so the query is confined to a real filter change.
-    # `prior_filter` is nil only before the first call; the filter itself is
-    # whitelisted to "active" or "trashed" and never nil.
-    if state.filter == socket.assigns[:prior_filter] do
+    # The status filter and the filename search both decide which rows come
+    # back: the search runs in the query, so it reaches every PDF, not only
+    # the newest hundred on screen. A search change starts from the first
+    # page again. `prior_*` are nil only before the first call.
+    if {state.filter, state.search} ==
+         {socket.assigns[:prior_filter], socket.assigns[:prior_search]} do
       socket
     else
       socket
-      |> assign(:prior_filter, state.filter)
+      |> assign(prior_filter: state.filter, prior_search: state.search, pdfs: [])
       |> assign_pdfs()
     end
   end
@@ -107,21 +109,25 @@ defmodule PhoenixKitCatalogue.Web.PdfLibraryLive do
   # The list query lives here (not mount) so it runs once on the live
   # connection rather than twice. On the disconnected dead render
   # (`connected?` false) we skip it — the connected render fills the list in.
+  #
+  # A reload (a filter change, an upload, a broadcast) reads as many rows as
+  # are on screen, so the pages already loaded stay.
   defp assign_pdfs(socket) do
     if connected?(socket) do
-      # Both counts, not just this tab's: the status tabs carry a number
-      # each, the way every other catalogue list's do (boss via Max,
-      # 2026-09-21). Two cheap COUNTs on a filter change, never per render.
-      #
-      # These are STATUS totals and do not narrow with the search, unlike
-      # the index's tabs — the index holds every row, while `list_pdfs/1`
-      # caps at 100 and the filename search runs over that page in the
-      # browser, so a search-narrowed count here would be "of the first
-      # hundred", which is worse than a true total. Switching tab clears
-      # the search (`set_filter`), so the two are never read against each
-      # other across a tab.
+      # Both status counts, not just this tab's: the status tabs carry a
+      # number each, the way every other catalogue list's do (boss via Max,
+      # 2026-09-21). They are STATUS totals and do not narrow with the
+      # search; `pdfs_total` is what the filter and the search match, which
+      # "Showing N of M" under the list reads.
+      filters = [status: socket.assigns.filter, search: socket.assigns.search]
+      limit = max(length(socket.assigns.pdfs), @page_size)
+
       socket
-      |> assign(pdfs: Catalogue.list_pdfs(status: socket.assigns.filter), pdfs_loaded: true)
+      |> assign(
+        pdfs: Catalogue.list_pdfs(filters ++ [limit: limit]),
+        pdfs_total: Catalogue.count_pdfs(filters),
+        pdfs_loaded: true
+      )
       |> assign(
         active_count: Catalogue.count_pdfs(status: "active"),
         trashed_count: Catalogue.count_pdfs(status: "trashed")
@@ -132,7 +138,13 @@ defmodule PhoenixKitCatalogue.Web.PdfLibraryLive do
       # The tabs are hidden until `pdfs_loaded`, so these are placeholders
       # that never reach the screen — they exist so the assigns have the
       # same shape in both branches.
-      assign(socket, pdfs: [], pdfs_loaded: false, active_count: 0, trashed_count: 0)
+      assign(socket,
+        pdfs: [],
+        pdfs_total: 0,
+        pdfs_loaded: false,
+        active_count: 0,
+        trashed_count: 0
+      )
     end
   end
 
@@ -142,6 +154,26 @@ defmodule PhoenixKitCatalogue.Web.PdfLibraryLive do
   end
 
   def handle_event("set_view", _params, socket), do: {:noreply, socket}
+
+  # The next page, appended: read from what is on screen, so a row added or
+  # removed meanwhile shifts the page by at most that row (the uuid
+  # tiebreaker keeps the order stable).
+  def handle_event("load_more", _params, socket) do
+    if socket.assigns.pdfs_loaded and length(socket.assigns.pdfs) < socket.assigns.pdfs_total do
+      more =
+        Catalogue.list_pdfs(
+          status: socket.assigns.filter,
+          search: socket.assigns.search,
+          limit: @page_size,
+          offset: length(socket.assigns.pdfs)
+        )
+
+      shown = MapSet.new(socket.assigns.pdfs, & &1.uuid)
+      {:noreply, assign(socket, :pdfs, socket.assigns.pdfs ++ Enum.reject(more, &(&1.uuid in shown)))}
+    else
+      {:noreply, socket}
+    end
+  end
 
   def handle_event("validate", _params, socket), do: {:noreply, socket}
 
@@ -422,7 +454,7 @@ defmodule PhoenixKitCatalogue.Web.PdfLibraryLive do
       page_title={Gettext.gettext(PhoenixKitCatalogue.Gettext, "PDFs")}
       page_section={Gettext.gettext(PhoenixKitCatalogue.Gettext, "Catalogues")}
       page_section_path={Paths.index()}
-      page_subtitle={Gettext.gettext(PhoenixKitCatalogue.Gettext, "%{count} PDFs", count: length(@pdfs))}
+      page_subtitle={Gettext.gettext(PhoenixKitCatalogue.Gettext, "%{count} PDFs", count: @pdfs_total)}
       current_path={assigns[:url_path] || Paths.pdfs()}
       current_locale={assigns[:current_locale]}
     >
@@ -433,7 +465,7 @@ defmodule PhoenixKitCatalogue.Web.PdfLibraryLive do
              controls on the right. This screen had them the other way
              round with the upload zone in between, and its status choice
              was a daisyUI `join` of two uncounted buttons. --%>
-        <% visible_pdfs = filter_by_search(@pdfs, @search) %>
+        <% visible_pdfs = @pdfs %>
         <%!-- The two rows are one block: they sit as close together here as
              they do on the index, not a page gap apart. --%>
         <div class="flex flex-col gap-3">
@@ -539,7 +571,7 @@ defmodule PhoenixKitCatalogue.Web.PdfLibraryLive do
               <div class="skeleton h-16 w-full"></div>
               <div class="skeleton h-16 w-full"></div>
             </div>
-          <% @pdfs == [] -> %>
+          <% @pdfs == [] and String.trim(@search || "") == "" -> %>
             <div class="text-center py-12 text-base-content/60">
               <.icon name="hero-document-text" class="w-12 h-12 mx-auto mb-2 opacity-50" />
               <p>
@@ -759,6 +791,18 @@ defmodule PhoenixKitCatalogue.Web.PdfLibraryLive do
             </:card_actions>
           </.table_default>
         <% end %>
+
+        <%!-- "Showing N of M PDFs" and the next page: the list holds the
+             newest hundred at first, and said nothing about the rest. --%>
+        <.load_more
+          :if={@pdfs_loaded and @pdfs != []}
+          id="pdf-library-load-more"
+          loaded={length(@pdfs)}
+          total={@pdfs_total}
+          noun_plural={Gettext.gettext(PhoenixKitCatalogue.Gettext, "PDFs")}
+          infinite
+          cursor={"pdfs-#{@filter}-#{length(@pdfs)}"}
+        />
       </div>
     </PhoenixKitWeb.Components.LayoutWrapper.app_layout>
     """
@@ -768,9 +812,6 @@ defmodule PhoenixKitCatalogue.Web.PdfLibraryLive do
   # Most PDF display helpers live in `Web.Helpers` and are shared with
   # `Web.PdfDetailLive`. The renderers that wrap raw markup stay here
   # because they're LV-specific layout choices.
-
-  defp filter_by_search(pdfs, search),
-    do: TableQuery.search(pdfs, search, & &1.original_filename)
 
   # HEEx component (was hand-built `Phoenix.HTML.raw` string concat) — gets
   # auto-escaping of the label + failure title for free. `@title` is nil for

@@ -154,6 +154,54 @@ defmodule PhoenixKitCatalogue.Catalogue.PdfLibraryTest do
     end
   end
 
+  describe "list_pdfs/1 + count_pdfs/1 — filename search in the query" do
+    test "the search narrows the list and the count, case-insensitively" do
+      file = insert_file!()
+      kitchen = insert_pdf!(file, %{original_filename: "Kitchen-2026.pdf"})
+      _bath = insert_pdf!(file, %{original_filename: "bath.pdf"})
+
+      assert [%Pdf{uuid: uuid}] = Catalogue.list_pdfs(search: "kitch")
+      assert uuid == kitchen.uuid
+      assert Catalogue.count_pdfs(search: " KITCH ") == 1
+      assert Catalogue.count_pdfs(search: "") == 2
+    end
+
+    test "% and _ in the search are literal" do
+      file = insert_file!()
+      _plain = insert_pdf!(file, %{original_filename: "price list.pdf"})
+      pct = insert_pdf!(file, %{original_filename: "price_50%.pdf"})
+
+      assert [%Pdf{uuid: uuid}] = Catalogue.list_pdfs(search: "_50%")
+      assert uuid == pct.uuid
+    end
+
+    test "the search reaches past the first page" do
+      file = insert_file!()
+      old = insert_pdf!(file, %{original_filename: "the-oldest.pdf"})
+
+      Repo.update_all(from(p in Pdf, where: p.uuid == ^old.uuid),
+        set: [inserted_at: ~U[2020-01-01 00:00:00Z]]
+      )
+
+      for _ <- 1..3, do: insert_pdf!(file)
+
+      refute Enum.any?(Catalogue.list_pdfs(limit: 3), &(&1.uuid == old.uuid))
+      assert [%Pdf{}] = Catalogue.list_pdfs(limit: 3, search: "oldest")
+    end
+
+    test "pages neither skip nor repeat rows inserted in the same second" do
+      file = insert_file!()
+      for _ <- 1..5, do: insert_pdf!(file)
+
+      Repo.update_all(Pdf, set: [inserted_at: ~U[2026-01-01 00:00:00Z]])
+
+      paged =
+        Enum.flat_map(0..4, fn offset -> Catalogue.list_pdfs(limit: 1, offset: offset) end)
+
+      assert length(Enum.uniq_by(paged, & &1.uuid)) == 5
+    end
+  end
+
   describe "count_pdfs/1" do
     test "counts active by default" do
       file = insert_file!()

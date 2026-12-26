@@ -11,6 +11,8 @@ defmodule PhoenixKitCatalogue.Web.PdfLibraryLiveTest do
   """
   use PhoenixKitCatalogue.LiveCase
 
+  import Ecto.Query, only: [from: 2]
+
   alias Ecto.Adapters.SQL
   alias PhoenixKitCatalogue.Catalogue
   alias PhoenixKitCatalogue.Catalogue.PdfLibrary
@@ -192,10 +194,6 @@ defmodule PhoenixKitCatalogue.Web.PdfLibraryLiveTest do
       refute html =~ "bathroom.pdf"
     end
 
-    # The search is applied client-side over the already-loaded rows, so a
-    # keystroke may patch the URL but must not touch list_pdfs/1 — the guard
-    # that makes that true is `state.filter == prior_filter` in
-    # handle_url_state/2.
     test "the content-search modal searches every PDF's text with page deep links", %{
       conn: conn
     } do
@@ -249,6 +247,29 @@ defmodule PhoenixKitCatalogue.Web.PdfLibraryLiveTest do
       assert_patch(view, @lib_path <> "?q=bath")
       assert html =~ "bathroom.pdf"
       refute html =~ "kitchen.pdf"
+    end
+
+    # The list holds the newest hundred: the filename search runs in the
+    # query, so it finds an older PDF, and the footer says how many there are.
+    test "the search finds a PDF past the first hundred; the rest load on demand", %{conn: conn} do
+      {old, _, _} = fixture_pdf_with_extraction(filename: "the-oldest.pdf")
+
+      Repo.update_all(from(p in Pdf, where: p.uuid == ^old.uuid),
+        set: [inserted_at: ~U[2020-01-01 00:00:00Z]]
+      )
+
+      for i <- 1..100, do: fixture_pdf_with_extraction(filename: "newer-#{i}.pdf")
+
+      {:ok, view, html} = live(conn, @lib_path)
+      refute html =~ "the-oldest.pdf"
+      assert html =~ "Showing 100 of 101"
+
+      html = render_click(view, "load_more", %{})
+      assert html =~ "the-oldest.pdf"
+
+      {:ok, _view, html} = live(conn, @lib_path <> "?q=oldest")
+      assert html =~ "the-oldest.pdf"
+      refute html =~ "newer-1.pdf"
     end
 
     test "switching the filter drops ?q= and reloads for the new status", %{conn: conn} do
