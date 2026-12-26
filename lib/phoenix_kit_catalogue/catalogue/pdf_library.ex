@@ -211,10 +211,18 @@ defmodule PhoenixKitCatalogue.Catalogue.PdfLibrary do
 
     case File.stat(tmp_path) do
       {:ok, %File.Stat{size: byte_size}} ->
+        # The bytes are stored (disk / S3) outside any lock; the library
+        # entry is written under the file's lock (`with_file_lock/2`), which
+        # `permanently_delete_pdf/2` takes too. Without it a delete could
+        # count no entries and trash the file between this upload choosing
+        # the file and inserting its entry, leaving the entry on a file
+        # core's prune then removes.
         with {:ok, file, dedup_kind} <-
                store_via_core(tmp_path, original_filename, byte_size, actor_uuid),
-             {:ok, _extraction} <- ensure_extraction(file.uuid),
-             {:ok, pdf} <- insert_pdf_row(file, original_filename, byte_size, dedup_kind, opts) do
+             {:ok, pdf} <-
+               with_file_lock(file.uuid, fn ->
+                 add_library_entry(file, dedup_kind, original_filename, byte_size, opts)
+               end) do
           PubSub.broadcast(:pdf, pdf.uuid)
           {:ok, pdf}
         end
@@ -222,6 +230,45 @@ defmodule PhoenixKitCatalogue.Catalogue.PdfLibrary do
       {:error, posix} ->
         {:error, {:tmp_file_missing, posix}}
     end
+  end
+
+  # Under the file's lock: the file is read again, since a delete holding
+  # the lock before us may have handed it to the trash; it comes back the
+  # way the uploader's own trashed copy does (`revive_trashed_file/2`).
+  defp add_library_entry(file, dedup_kind, original_filename, byte_size, opts) do
+    with {:ok, file, dedup_kind} <- live_file(file, dedup_kind, opts[:actor_uuid]),
+         {:ok, _extraction} <- ensure_extraction(file.uuid) do
+      insert_pdf_row(file, original_filename, byte_size, dedup_kind, opts)
+    end
+  end
+
+  defp live_file(file, dedup_kind, actor_uuid) do
+    case Storage.get_file(file.uuid) do
+      %{status: "trashed"} = trashed -> revive_trashed_file(trashed, actor_uuid)
+      %{} -> {:ok, file, dedup_kind}
+      nil -> {:error, {:storage_failed, :file_gone}}
+    end
+  end
+
+  @doc false
+  # The advisory-lock key of a file's library entries: upload and permanent
+  # delete both run their entry writes under it (`with_file_lock/2`).
+  @spec file_lock_key(Ecto.UUID.t()) :: String.t()
+  def file_lock_key(file_uuid), do: "phoenix_kit_catalogue:pdf_file:" <> file_uuid
+
+  # Runs `fun` in a transaction holding the file's advisory lock until it
+  # commits; `fun` answers `{:ok, value}` or `{:error, reason}`.
+  defp with_file_lock(file_uuid, fun) do
+    repo().transaction(fn ->
+      repo().query!("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
+        file_lock_key(file_uuid)
+      ])
+
+      case fun.() do
+        {:ok, value} -> value
+        {:error, reason} -> repo().rollback(reason)
+      end
+    end)
   end
 
   # Content dedup across uploaders: hash the tmp file ourselves and reuse
@@ -523,28 +570,20 @@ defmodule PhoenixKitCatalogue.Catalogue.PdfLibrary do
   def permanently_delete_pdf(%Pdf{} = pdf, opts \\ []) do
     file_uuid = pdf.file_uuid
 
-    # Wrap the delete + refcount-then-handoff sequence in a serializable
-    # transaction so a concurrent `create_pdf_from_upload` for the same
-    # `file_uuid` can't slip a new row in between the refcount check
-    # (returns 0) and `Storage.trash_file/1` — which would otherwise
-    # leave the new upload's reference orphaned by core's prune. Postgres
-    # SERIALIZABLE detects the read-write conflict and aborts one of
-    # the racing transactions; the loser surfaces as `40001` and the
-    # caller can retry.
+    # The delete + refcount-then-handoff run under the file's lock, which
+    # an upload of the same file takes to write its entry
+    # (`create_pdf_from_upload/3`): a new entry can't slip in between the
+    # count (0) and `Storage.trash_file/1`, which would leave it on a file
+    # core's prune then deletes. (A serializable transaction did not cover
+    # it: the upload's insert ran outside any transaction, and its
+    # serialization failure raised rather than answering `{:error, _}`.)
     txn =
-      repo().transaction(
-        fn ->
-          case repo().delete(pdf) do
-            {:ok, deleted} ->
-              maybe_handoff_underlying_file(file_uuid)
-              deleted
-
-            {:error, changeset} ->
-              repo().rollback(changeset)
-          end
-        end,
-        isolation: :serializable
-      )
+      with_file_lock(file_uuid, fn ->
+        with {:ok, deleted} <- repo().delete(pdf) do
+          maybe_handoff_underlying_file(file_uuid)
+          {:ok, deleted}
+        end
+      end)
 
     case txn do
       {:ok, deleted} ->
@@ -567,9 +606,6 @@ defmodule PhoenixKitCatalogue.Catalogue.PdfLibrary do
 
         PubSub.broadcast(:pdf, deleted.uuid)
         {:ok, deleted}
-
-      {:error, %Postgrex.Error{postgres: %{code: :serialization_failure}}} ->
-        {:error, :serialization_conflict}
 
       {:error, _} = err ->
         err

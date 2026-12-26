@@ -220,6 +220,45 @@ defmodule PhoenixKitCatalogue.Catalogue.PdfLibraryTest do
     end
   end
 
+  describe "the file lock shared by upload and permanent delete" do
+    # A permanent delete counts the file's entries and may trash it; an
+    # upload of the same bytes writes its entry under the same advisory
+    # lock, so neither can land in the middle of the other. Here another
+    # connection holds the lock: the delete waits for it.
+    test "permanently_delete_pdf/2 waits for the file's lock" do
+      file = insert_file!()
+      pdf = insert_pdf!(file)
+      test_pid = self()
+
+      holder =
+        Task.async(fn ->
+          :ok = Ecto.Adapters.SQL.Sandbox.checkout(Repo)
+
+          Repo.transaction(fn ->
+            Repo.query!("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
+              PdfLibrary.file_lock_key(file)
+            ])
+
+            send(test_pid, :locked)
+
+            receive do
+              :release -> :ok
+            end
+          end)
+        end)
+
+      assert_receive :locked, 5_000
+      deleter = Task.async(fn -> PdfLibrary.permanently_delete_pdf(pdf) end)
+
+      assert Task.yield(deleter, 300) == nil, "the delete did not wait for the lock"
+
+      send(holder.pid, :release)
+      Task.await(holder)
+      assert {:ok, _} = Task.await(deleter, 5_000)
+      assert Catalogue.get_pdf(pdf.uuid) == nil
+    end
+  end
+
   describe "get_pdf/1" do
     test "returns the row by uuid" do
       file = insert_file!()
@@ -886,6 +925,45 @@ defmodule PhoenixKitCatalogue.Catalogue.PdfLibraryTest do
 
       assert pdf.file_uuid != private
       assert Storage.get_file(pdf.file_uuid).library_uuid != library.uuid
+    end
+
+    # The entry is written under the file's lock, the one a permanent delete
+    # takes around its count-and-trash: another connection holds it here.
+    test "the upload writes its entry only once it holds the file's lock", ctx do
+      user_uuid = ensure_user_uuid()
+      mine = insert_file!(user_uuid: user_uuid, file_checksum: ctx.checksum)
+      test_pid = self()
+
+      holder =
+        Task.async(fn ->
+          :ok = Ecto.Adapters.SQL.Sandbox.checkout(Repo)
+
+          Repo.transaction(fn ->
+            Repo.query!("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
+              PdfLibrary.file_lock_key(mine)
+            ])
+
+            send(test_pid, :locked)
+
+            receive do
+              :release -> :ok
+            end
+          end)
+        end)
+
+      assert_receive :locked, 5_000
+
+      uploader =
+        Task.async(fn ->
+          PdfLibrary.create_pdf_from_upload(ctx.tmp, "locked.pdf", actor_uuid: user_uuid)
+        end)
+
+      assert Task.yield(uploader, 300) == nil, "the upload did not wait for the lock"
+
+      send(holder.pid, :release)
+      Task.await(holder)
+      assert {:ok, pdf} = Task.await(uploader, 5_000)
+      assert pdf.file_uuid == mine
     end
 
     test "a second upload reuses the file the library already holds", ctx do
