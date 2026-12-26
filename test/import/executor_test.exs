@@ -71,6 +71,39 @@ defmodule PhoenixKitCatalogue.Import.ExecutorTest do
       assert Enum.all?(items, fn i -> i.category_uuid != nil end)
     end
 
+    # `create_category/2` rolls back its own transaction on a refused
+    # changeset; inside phase 1's transaction that aborted the whole phase
+    # and the import crashed on its `{:ok, _} =` match.
+    test "a category name the changeset refuses skips that category, not the import" do
+      cat = create_catalogue()
+      long = String.duplicate("x", 256)
+
+      plan = %{
+        items: [
+          %{name: "Hook A", _category_name: "Hooks"},
+          %{name: "Odd B", _category_name: long}
+        ],
+        categories_to_create: [long, "Hooks"],
+        custom_fields: [],
+        errors: [],
+        stats: %{total: 2, valid: 2, invalid: 0}
+      }
+
+      result = ExUnit.CaptureLog.with_log(fn -> Executor.execute(plan, cat.uuid, nil) end) |> elem(0)
+
+      assert result.created == 2
+      assert result.categories_created == 1
+      assert [%{name: "Hooks"}] = Catalogue.list_categories_for_catalogue(cat.uuid)
+    end
+
+    test "a phase-1 failure is an import result, not a crash" do
+      result = Executor.phase1_failed_result()
+
+      assert result.created == 0
+      assert [{0, message}] = result.errors
+      assert message =~ "nothing was imported"
+    end
+
     test "allows duplicate SKUs" do
       cat = create_catalogue()
       category = create_category(cat)

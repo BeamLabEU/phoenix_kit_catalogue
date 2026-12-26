@@ -14,6 +14,7 @@ defmodule PhoenixKitCatalogue.Import.Executor do
   alias PhoenixKitCatalogue.Catalogue.Manufacturers
   alias PhoenixKitCatalogue.Catalogue.PubSub
   alias PhoenixKitCatalogue.Catalogue.Suppliers
+  alias PhoenixKitCatalogue.Schemas.Category
 
   @type import_result :: %{
           created: non_neg_integer(),
@@ -95,9 +96,7 @@ defmodule PhoenixKitCatalogue.Import.Executor do
     # hand-built plans that predate manufacturer + supplier support
     # (mirrors the forgiving contract `categories_to_create` already had
     # via the Mapper).
-    {:ok,
-     {{category_lookup, categories_created}, {manufacturer_lookup, manufacturers_created},
-      {supplier_lookup, suppliers_created}}} =
+    phase1 =
       PhoenixKit.RepoHelper.repo().transaction(fn ->
         cats =
           if fixed_category_uuid do
@@ -131,6 +130,78 @@ defmodule PhoenixKitCatalogue.Import.Executor do
 
         {cats, mfrs, sups}
       end)
+
+    # A phase-1 write refused inside its own transaction (a category name
+    # the changeset rejects, an ambiguous CRM name) rolls the whole phase
+    # back; that is reported as the import's result, never a crash. Names
+    # are checked before they are written (`get_or_create_category/6`,
+    # `CrmLink.precheck_company/1`), so this is the path of the unforeseen.
+    case phase1 do
+      {:ok,
+       {{category_lookup, categories_created}, {manufacturer_lookup, manufacturers_created},
+        {supplier_lookup, suppliers_created}}} ->
+        run_items(import_plan, catalogue_uuid, notify_pid, opts, %{
+          language: language,
+          fixed_category_uuid: fixed_category_uuid,
+          fixed_manufacturer_uuid: fixed_manufacturer_uuid,
+          fixed_supplier_uuid: fixed_supplier_uuid,
+          activity_opts: activity_opts,
+          category_lookup: category_lookup,
+          categories_created: categories_created,
+          manufacturer_lookup: manufacturer_lookup,
+          manufacturers_created: manufacturers_created,
+          supplier_lookup: supplier_lookup,
+          suppliers_created: suppliers_created
+        })
+
+      {:error, reason} ->
+        Logger.warning(
+          "Import into #{catalogue_uuid} stopped before any item: phase 1 failed (#{inspect(reason)})"
+        )
+
+        finish(phase1_failed_result(), catalogue_uuid, notify_pid, opts)
+    end
+  end
+
+  @doc false
+  # Nothing was written: phase 1 rolled back and phase 2 never ran.
+  @spec phase1_failed_result() :: import_result()
+  def phase1_failed_result do
+    %{
+      created: 0,
+      errors: [
+        {0,
+         Gettext.gettext(
+           PhoenixKitCatalogue.Gettext,
+           "The categories, manufacturers or suppliers this file names could not be saved, so nothing was imported."
+         )}
+      ],
+      categories_created: 0,
+      manufacturers_created: 0,
+      suppliers_created: 0,
+      manufacturer_supplier_links_created: 0,
+      dependencies_linked: 0,
+      dependencies_unresolved: [],
+      supplier_values_skipped: 0,
+      supplier_rows_failed: 0,
+      supplier_failures: []
+    }
+  end
+
+  defp run_items(import_plan, catalogue_uuid, notify_pid, opts, ctx) do
+    %{
+      language: language,
+      fixed_category_uuid: fixed_category_uuid,
+      fixed_manufacturer_uuid: fixed_manufacturer_uuid,
+      fixed_supplier_uuid: fixed_supplier_uuid,
+      activity_opts: activity_opts,
+      category_lookup: category_lookup,
+      categories_created: categories_created,
+      manufacturer_lookup: manufacturer_lookup,
+      manufacturers_created: manufacturers_created,
+      supplier_lookup: supplier_lookup,
+      suppliers_created: suppliers_created
+    } = ctx
 
     # Phase 2: Create items, accumulating M:N link pairs along the way
     supplier_names = supplier_names(supplier_lookup, fixed_supplier_uuid)
@@ -212,6 +283,10 @@ defmodule PhoenixKitCatalogue.Import.Executor do
       supplier_failures: Enum.reverse(supplier_failures)
     }
 
+    finish(result, catalogue_uuid, notify_pid, opts)
+  end
+
+  defp finish(result, catalogue_uuid, notify_pid, opts) do
     # Roll-up broadcast: per-row events were suppressed via
     # `broadcast: false` to keep open detail LVs responsive during the
     # import. One `:catalogue` event here lets every subscriber refresh
@@ -394,7 +469,18 @@ defmodule PhoenixKitCatalogue.Import.Executor do
       %{name: name, catalogue_uuid: catalogue_uuid, position: position}
       |> apply_language(language)
 
-    case Catalogue.create_category(attrs, activity_opts) do
+    # Checked before the write: `create_category/2` rolls back its own
+    # transaction on a refused changeset, which inside the import's phase-1
+    # transaction aborted the whole phase (a name over 255 characters lost
+    # every category, manufacturer and supplier with it).
+    precheck = Category.changeset(%Category{}, attrs)
+
+    result =
+      if precheck.valid?,
+        do: Catalogue.create_category(attrs, activity_opts),
+        else: {:error, precheck}
+
+    case result do
       {:ok, category} ->
         {Map.put(lookup, name, category.uuid), count + 1}
 
@@ -702,7 +788,13 @@ defmodule PhoenixKitCatalogue.Import.Executor do
   end
 
   defp resolve_via_crm(lookup, count, name, role, activity_opts, local_existing) do
-    case CrmLink.resolve_or_create_company(name, role, activity_opts) do
+    # An ambiguous name is refused before `resolve_or_create_company/3`
+    # opens its transaction: its rollback would abort the import's phase 1.
+    result =
+      with :ok <- CrmLink.precheck_company(name),
+           do: CrmLink.resolve_or_create_company(name, role, activity_opts)
+
+    case result do
       {:ok, uuid} ->
         {Map.put(lookup, name, {uuid, "crm_company"}), count + 1}
 

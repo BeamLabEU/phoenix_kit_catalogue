@@ -4137,3 +4137,8 @@ msgid_plural "%{count} rows were already queued."
 msgstr[0] "%{count} строка уже была в очереди."
 msgstr[1] "%{count} строки уже были в очереди."
 msgstr[2] "%{count} строк уже были в очереди."
+
+#: lib/phoenix_kit_catalogue/import/executor.ex
+#, elixir-autogen, elixir-format
+msgid "The categories, manufacturers or suppliers this file names could not be saved, so nothing was imported."
+msgstr "Не удалось сохранить категории, производителей или поставщиков, указанных в этом файле, поэтому ничего не импортировано."

@@ -4122,3 +4122,8 @@ msgid "%{count} row was already queued."
 msgid_plural "%{count} rows were already queued."
 msgstr[0] "%{count} Zeile war bereits in der Warteschlange."
 msgstr[1] "%{count} Zeilen waren bereits in der Warteschlange."
+
+#: lib/phoenix_kit_catalogue/import/executor.ex
+#, elixir-autogen, elixir-format
+msgid "The categories, manufacturers or suppliers this file names could not be saved, so nothing was imported."
+msgstr "Die in dieser Datei genannten Kategorien, Hersteller oder Lieferanten konnten nicht gespeichert werden, daher wurde nichts importiert."
