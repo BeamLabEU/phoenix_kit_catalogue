@@ -48,7 +48,7 @@ defmodule PhoenixKitCatalogue.Catalogue.Slugs do
   @head_split ~r/\s+[-–—]\s+|\|/u
   @tail_digits ~r/-(\d+)$/
   @hash_len 12
-  @lang_key ~r/^[a-z]{2}-[A-Z]{2}$/
+  @lang_key ~r/^[a-z]{2}(-[A-Z]{2})?$/
 
   @doc """
   A URL slug derived from `title`, generated in `lang`.
@@ -171,9 +171,10 @@ defmodule PhoenixKitCatalogue.Catalogue.Slugs do
   # are not languages and must never reach `fill_language/4`, or two
   # unrelated items sharing a namespace key would collide on a slug
   # generated FOR that key and only one could ever save. Filtering to
-  # the `xx-YY` shape every real language code has (see
-  # `PhoenixKit.Utils.Multilang`'s moduledoc) keeps this correct without
-  # having to know every namespace some other module might add.
+  # the shape of a language code — `xx-YY`, or the bare `xx` core also
+  # ships (`ru`, `ja`); `Extensions` refuses an extension key of either
+  # shape — keeps this correct without having to know every namespace
+  # some other module might add.
   #
   # Flat `data` (no `_primary_language` — an item/category that has
   # never been touched through the multilang form) still gets exactly
