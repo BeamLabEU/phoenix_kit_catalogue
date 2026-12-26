@@ -409,7 +409,11 @@ defmodule PhoenixKitCatalogue.Catalogue.PdfLibraryTest do
     # unreferenced row may be an extraction between the two.
     test "keeps a fresh unreferenced content row" do
       Repo.insert_all(PdfPageContent, [
-        %{content_hash: String.duplicate("b", 64), text: "in flight", inserted_at: now_truncated()}
+        %{
+          content_hash: String.duplicate("b", 64),
+          text: "in flight",
+          inserted_at: now_truncated()
+        }
       ])
 
       assert Catalogue.prune_orphan_pdf_page_contents() == 0

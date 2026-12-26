@@ -540,6 +540,7 @@ defmodule PhoenixKitCatalogue.Import.MapperTest do
         ])
 
       assert plan.stats.valid == 1
+
       assert [{1, {:invalid_price, "10000000000"}}, {2, {:invalid_markup, "100000"}}] =
                plan.errors
     end

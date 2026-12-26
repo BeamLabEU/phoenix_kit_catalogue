@@ -138,7 +138,8 @@ defmodule PhoenixKitCatalogue.Catalogue.SlugsTest do
           }
         })
 
-      slug = changeset |> Slugs.maybe_generate(:slug, from: :name) |> Ecto.Changeset.get_field(:slug)
+      slug =
+        changeset |> Slugs.maybe_generate(:slug, from: :name) |> Ecto.Changeset.get_field(:slug)
 
       assert slug["ru"] == "vaza"
       refute Map.has_key?(slug, "meta")

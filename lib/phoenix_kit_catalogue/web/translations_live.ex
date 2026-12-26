@@ -500,7 +500,11 @@ defmodule PhoenixKitCatalogue.Web.TranslationsLive do
   end
 
   defp flash_bulk_result(socket, {0, 0, already}, truncated?) do
-    put_flash(socket, :info, already_queued_notice(already) |> append_truncated_notice(truncated?))
+    put_flash(
+      socket,
+      :info,
+      already_queued_notice(already) |> append_truncated_notice(truncated?)
+    )
   end
 
   defp flash_bulk_result(socket, {enqueued, 0, already}, truncated?) do
@@ -526,7 +530,9 @@ defmodule PhoenixKitCatalogue.Web.TranslationsLive do
 
   # Rows someone else had queued already: not counted as queued now.
   defp append_already_queued(message, 0), do: message
-  defp append_already_queued(message, already), do: message <> " " <> already_queued_notice(already)
+
+  defp append_already_queued(message, already),
+    do: message <> " " <> already_queued_notice(already)
 
   defp already_queued_notice(already) do
     ngettext(

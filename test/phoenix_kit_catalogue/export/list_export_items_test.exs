@@ -25,7 +25,8 @@ defmodule PhoenixKitCatalogue.Export.ListExportItemsTest do
         })
     end
 
-    categories = cat.uuid |> List.wrap() |> Export.list_export_items() |> Enum.map(& &1.category.name)
+    categories =
+      cat.uuid |> List.wrap() |> Export.list_export_items() |> Enum.map(& &1.category.name)
 
     assert categories |> Enum.chunk_by(& &1) |> length() == 2
   end

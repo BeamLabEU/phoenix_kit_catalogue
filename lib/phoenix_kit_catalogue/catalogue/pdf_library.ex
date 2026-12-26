@@ -1458,6 +1458,7 @@ defmodule PhoenixKitCatalogue.Catalogue.PdfLibrary do
   @spec prune_orphan_page_contents() :: non_neg_integer()
   def prune_orphan_page_contents do
     referenced = from(p in PdfPage, select: p.content_hash, distinct: true)
+
     cutoff =
       DateTime.utc_now()
       |> DateTime.add(-@orphan_content_grace_seconds, :second)
