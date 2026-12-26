@@ -128,11 +128,11 @@ defmodule PhoenixKitCatalogue.Import.Parser do
         {:error, {:sheet_empty, target_sheet}}
 
       {:ok, [header_row | data_rows]} ->
-        headers = Enum.map(header_row, &to_string/1)
+        headers = Enum.map(header_row, &xlsx_cell_text/1)
 
         rows =
           data_rows
-          |> Enum.map(fn row -> Enum.map(row, &to_string/1) end)
+          |> Enum.map(fn row -> Enum.map(row, &xlsx_cell_text/1) end)
           |> reject_empty_rows()
 
         {headers, rows} = reject_empty_columns(headers, rows)
@@ -143,6 +143,17 @@ defmodule PhoenixKitCatalogue.Import.Parser do
         {:error, {:sheet_read_failed, target_sheet, reason}}
     end
   end
+
+  # XlsxReader reads a numeric cell as a float, so a whole number such as an
+  # article number 76002612 would come out as "76002612.0" (and a long one
+  # in exponent notation). Below 1.0e15 a float holds every whole number
+  # exactly, so it is printed as the integer it is; anything else keeps
+  # `to_string/1`.
+  defp xlsx_cell_text(value) when is_float(value) and abs(value) < 1.0e15 do
+    if value == Float.round(value), do: Integer.to_string(trunc(value)), else: to_string(value)
+  end
+
+  defp xlsx_cell_text(value), do: to_string(value)
 
   defp with_temp_file(binary, ext, fun) do
     tmp_path = Path.join(System.tmp_dir!(), "import_#{:erlang.unique_integer([:positive])}#{ext}")
