@@ -59,7 +59,14 @@ defmodule PhoenixKitCatalogue.Catalogue.PdfLibrary do
   # Stored on the extraction row (and shown by PdfDetailLive + the
   # activity feed) when we deliberately refuse to enqueue because the
   # job could never run. Actionable on purpose.
-  @queue_unavailable_message "PDF text extraction did not start: the :catalogue_pdf Oban queue is not running in this app. Add `catalogue_pdf` to your Oban `queues:` config (or run `mix phoenix_kit.update`), then re-upload."
+  @queue_unavailable_message "PDF text extraction did not start: the :catalogue_pdf Oban queue is not running in this app. Add `catalogue_pdf` to your Oban `queues:` config (or run `mix phoenix_kit.update`), then click Retry (or Retry stuck in the PDF library)."
+  # What rows marked before the message named Retry carry. A re-upload
+  # reuses the failed extraction, so only Retry ever recovered them.
+  @old_queue_unavailable_message "PDF text extraction did not start: the :catalogue_pdf Oban queue is not running in this app. Add `catalogue_pdf` to your Oban `queues:` config (or run `mix phoenix_kit.update`), then re-upload."
+
+  # How old an unreferenced page-content row must be before the prune
+  # removes it (see `prune_orphan_page_contents/0`).
+  @orphan_content_grace_seconds 3600
 
   # Content search ignores queries shorter than this (see
   # `search_pdf_contents/2`).
@@ -672,7 +679,10 @@ defmodule PhoenixKitCatalogue.Catalogue.PdfLibrary do
   `pending` rows are always re-enqueued — no live job can exist for them.
   `extracting` rows are re-enqueued only when older than
   `:stale_after_seconds` (default `900`) so an actively-running
-  extraction isn't double-processed.
+  extraction isn't double-processed. `failed` rows are re-enqueued only
+  when they failed because the queue was not running (their stored
+  message says so), which is the case the message tells the operator to
+  recover from here.
 
   Returns `{:ok, %{requeued: n, skipped: s, failed: m}}`:
 
@@ -720,7 +730,9 @@ defmodule PhoenixKitCatalogue.Catalogue.PdfLibrary do
         from(e in PdfExtraction,
           where:
             e.extraction_status == "pending" or
-              (e.extraction_status == "extracting" and e.updated_at < ^cutoff),
+              (e.extraction_status == "extracting" and e.updated_at < ^cutoff) or
+              (e.extraction_status == "failed" and
+                 e.error_message in ^[@queue_unavailable_message, @old_queue_unavailable_message]),
           select: e.file_uuid,
           limit: ^limit
         )
@@ -1435,8 +1447,10 @@ defmodule PhoenixKitCatalogue.Catalogue.PdfLibrary do
 
   @doc """
   Removes `phoenix_kit_cat_pdf_page_contents` rows that no
-  `phoenix_kit_cat_pdf_pages` row references anymore. Safe to call
-  any time.
+  `phoenix_kit_cat_pdf_pages` row references anymore and that are older
+  than an hour. Safe to call any time: `insert_page/3` writes a content
+  row and then the page row pointing at it, and a content row younger
+  than that may be the first half of an extraction still running.
 
   Returns the number of rows removed. Suitable for wiring to a daily
   Oban cron once the corpus is large enough to care.
@@ -1444,10 +1458,16 @@ defmodule PhoenixKitCatalogue.Catalogue.PdfLibrary do
   @spec prune_orphan_page_contents() :: non_neg_integer()
   def prune_orphan_page_contents do
     referenced = from(p in PdfPage, select: p.content_hash, distinct: true)
+    cutoff =
+      DateTime.utc_now()
+      |> DateTime.add(-@orphan_content_grace_seconds, :second)
+      |> DateTime.truncate(:second)
 
     {count, _} =
       repo().delete_all(
-        from(c in PdfPageContent, where: c.content_hash not in subquery(referenced))
+        from(c in PdfPageContent,
+          where: c.content_hash not in subquery(referenced) and c.inserted_at < ^cutoff
+        )
       )
 
     count

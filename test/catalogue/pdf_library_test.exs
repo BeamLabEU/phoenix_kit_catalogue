@@ -395,14 +395,42 @@ defmodule PhoenixKitCatalogue.Catalogue.PdfLibraryTest do
 
   describe "PdfLibrary.prune_orphan_page_contents/0" do
     test "removes content rows with no referencing pdf_pages" do
-      now = now_truncated()
+      two_hours_ago = DateTime.add(now_truncated(), -7200, :second)
 
       Repo.insert_all(PdfPageContent, [
-        %{content_hash: String.duplicate("a", 64), text: "orphan", inserted_at: now}
+        %{content_hash: String.duplicate("a", 64), text: "orphan", inserted_at: two_hours_ago}
       ])
 
       assert Catalogue.prune_orphan_pdf_page_contents() == 1
       assert Repo.aggregate(PdfPageContent, :count, :content_hash) == 0
+    end
+
+    # `insert_page/3` writes the content row, then the page row: a fresh
+    # unreferenced row may be an extraction between the two.
+    test "keeps a fresh unreferenced content row" do
+      Repo.insert_all(PdfPageContent, [
+        %{content_hash: String.duplicate("b", 64), text: "in flight", inserted_at: now_truncated()}
+      ])
+
+      assert Catalogue.prune_orphan_pdf_page_contents() == 0
+      assert Repo.aggregate(PdfPageContent, :count, :content_hash) == 1
+    end
+
+    test "a page whose content row is gone is an error tuple, not a raise" do
+      file = insert_file!()
+      _ = insert_pdf!(file)
+
+      assert {:error, %Ecto.Changeset{} = changeset} =
+               %PdfPage{}
+               |> PdfPage.changeset(%{
+                 file_uuid: file,
+                 page_number: 1,
+                 content_hash: String.duplicate("c", 64),
+                 inserted_at: now_truncated()
+               })
+               |> Repo.insert()
+
+      assert %{content_hash: [_]} = errors_on(changeset)
     end
 
     test "keeps content rows that any pdf_pages row references" do
@@ -528,6 +556,28 @@ defmodule PhoenixKitCatalogue.Catalogue.PdfLibraryTest do
       # Oban is unavailable in this env, so each enqueue takes the
       # graceful-fallback path and counts as `failed` (not `requeued`) —
       # the point of this test is the *selection*: 2 rows picked up.
+      capture_log(fn ->
+        assert {:ok, %{requeued: 0, skipped: 0, failed: 2}} =
+                 PdfLibrary.requeue_stuck_extractions()
+      end)
+    end
+
+    test "picks up a row that failed because the queue was not running" do
+      # The message the queue guard stores today, and the one stored before
+      # it named Retry.
+      for message <- [
+            "PDF text extraction did not start: the :catalogue_pdf Oban queue is not running in this app. Add `catalogue_pdf` to your Oban `queues:` config (or run `mix phoenix_kit.update`), then click Retry (or Retry stuck in the PDF library).",
+            "PDF text extraction did not start: the :catalogue_pdf Oban queue is not running in this app. Add `catalogue_pdf` to your Oban `queues:` config (or run `mix phoenix_kit.update`), then re-upload."
+          ] do
+        file_uuid = insert_file!()
+        _ = insert_pdf!(file_uuid)
+        _ = insert_extraction!(file_uuid, %{extraction_status: "failed", error_message: message})
+      end
+
+      other = insert_file!()
+      _ = insert_pdf!(other)
+      _ = insert_extraction!(other, %{extraction_status: "failed", error_message: "corrupt PDF"})
+
       capture_log(fn ->
         assert {:ok, %{requeued: 0, skipped: 0, failed: 2}} =
                  PdfLibrary.requeue_stuck_extractions()

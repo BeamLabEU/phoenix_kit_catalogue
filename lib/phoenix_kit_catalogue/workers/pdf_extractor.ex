@@ -11,10 +11,10 @@ defmodule PhoenixKitCatalogue.Workers.PdfExtractor do
 
   ## Lifecycle
 
-  1. Look up the extraction row by `file_uuid`. If terminal
-     (`extracted` / `scanned_no_text` / `failed`), no-op (retry of an
-     already-done job, or duplicate enqueue from a content-dedup
-     upload).
+  1. Look up the extraction row by `file_uuid`. If it already succeeded
+     (`extracted` / `scanned_no_text`), no-op (retry of an already-done
+     job, or duplicate enqueue from a content-dedup upload). A `failed`
+     row is extracted again — that is what Retry relies on.
   2. Resolve the binary via `Storage.retrieve_file/1` — returns a
      temp path. Works whether the file lives on local disk, S3, or
      anything core supports.
