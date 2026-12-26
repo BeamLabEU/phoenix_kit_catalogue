@@ -96,7 +96,7 @@ defmodule PhoenixKitCatalogue.Import.Mapper do
     # The plural and written-out forms, as the newer time units below have
     # them. "год." with its full stop is the Ukrainian hour; the bare "год"
     # is the Russian year here and the hour only under the Ukrainian locale
-    # (see `aliased_unit/1`).
+    # (see `aliased_unit/2`).
     "hours" => "hour",
     "tunnid" => "hour",
     "часа" => "hour",
@@ -369,18 +369,20 @@ defmodule PhoenixKitCatalogue.Import.Mapper do
   Builds an import plan from column mappings and parsed rows.
 
   Validates all rows, normalizes units and prices, collects errors.
-  The `unit_map` option allows custom unit value mappings from the UI.
+  The `unit_map` option allows custom unit value mappings from the UI;
+  `language` is the import's language, which decides the labels two
+  languages read differently (see `normalize_unit/3`).
   """
   @spec build_import_plan([column_mapping()], [[String.t()]], keyword()) :: import_plan()
   def build_import_plan(mappings, rows, opts \\ []) do
-    unit_map = Keyword.get(opts, :unit_map, %{})
+    units = %{map: Keyword.get(opts, :unit_map, %{}), language: Keyword.get(opts, :language)}
     custom_fields = extract_custom_fields(mappings)
 
     {items, errors} =
       rows
       |> Enum.with_index(1)
       |> Enum.reduce({[], []}, fn {row, row_idx}, {items_acc, errors_acc} ->
-        case build_item_attrs(mappings, row, unit_map) do
+        case build_item_attrs(mappings, row, units) do
           # The source row travels with the item, so a later report (the
           # dependency links) names the file's row, not the plan's index.
           {:ok, attrs} ->
@@ -458,6 +460,11 @@ defmodule PhoenixKitCatalogue.Import.Mapper do
   ## Options
 
     * `:category_uuid` — the target category UUID (nil = uncategorized)
+    * `:category_lookup` — category-column mode: the executor's
+      `name => uuid` lookup (`Executor.category_lookup/3`). Each row is then
+      compared under the category its cell names: a blank cell means
+      uncategorized, a name no category has yet can't be a duplicate.
+      Overrides `:category_uuid`.
     * `:language` — the import language code (nil = no multilang)
     * `:catalogue_item_type` — the catalogue's item type, which its inheriting
       items read as (see `item_matches_existing?/3`); read from the catalogue
@@ -466,6 +473,7 @@ defmodule PhoenixKitCatalogue.Import.Mapper do
   @spec detect_existing_duplicates(import_plan(), String.t(), keyword()) :: non_neg_integer()
   def detect_existing_duplicates(plan, catalogue_uuid, opts \\ []) do
     category_uuid = Keyword.get(opts, :category_uuid)
+    category_lookup = Keyword.get(opts, :category_lookup)
     language = Keyword.get(opts, :language)
 
     import Ecto.Query
@@ -504,8 +512,10 @@ defmodule PhoenixKitCatalogue.Import.Mapper do
       end
 
     Enum.count(plan.items, fn import_item ->
+      category = row_category(import_item, category_uuid, category_lookup)
+
       Enum.any?(existing_items, fn existing ->
-        fields_match?(import_item, existing, category_uuid, language, catalogue_type)
+        fields_match?(import_item, existing, category, language, catalogue_type)
       end)
     end)
   end
@@ -523,16 +533,36 @@ defmodule PhoenixKitCatalogue.Import.Mapper do
   ## Options
 
     * `:category_uuid` — the target category UUID (nil = uncategorized)
+    * `:category_lookup` — category-column mode, as in
+      `detect_existing_duplicates/3`
     * `:language` — the import language code (nil = no multilang)
     * `:catalogue_item_type` — the item type of the catalogue the existing
       item belongs to (nil = goods)
   """
   @spec item_matches_existing?(map(), map(), keyword()) :: boolean()
   def item_matches_existing?(import_item, existing, opts \\ []) do
-    category_uuid = Keyword.get(opts, :category_uuid)
+    category =
+      row_category(
+        import_item,
+        Keyword.get(opts, :category_uuid),
+        Keyword.get(opts, :category_lookup)
+      )
+
     language = Keyword.get(opts, :language)
     catalogue_type = Keyword.get(opts, :catalogue_item_type)
-    fields_match?(import_item, existing, category_uuid, language, catalogue_type)
+    fields_match?(import_item, existing, category, language, catalogue_type)
+  end
+
+  # The category a row lands in: the fixed one, or in column mode the one
+  # its cell names (the executor resolves it the same way). `:unknown` — a
+  # name no category has yet — matches no existing item.
+  defp row_category(_import_item, category_uuid, nil), do: category_uuid
+
+  defp row_category(import_item, _category_uuid, lookup) when is_map(lookup) do
+    case import_item[:_category_name] do
+      name when name in [nil, ""] -> nil
+      name -> Map.get(lookup, name, :unknown)
+    end
   end
 
   defp fields_match?(import_item, existing, category_uuid, language, catalogue_type) do
@@ -596,6 +626,7 @@ defmodule PhoenixKitCatalogue.Import.Mapper do
 
   defp item_type_matches?(_import_item, _existing, _catalogue_type), do: true
 
+  defp category_matches?(_existing, :unknown), do: false
   defp category_matches?(existing, nil), do: is_nil(existing.category_uuid)
   defp category_matches?(existing, uuid), do: existing.category_uuid == uuid
 
@@ -617,26 +648,45 @@ defmodule PhoenixKitCatalogue.Import.Mapper do
 
   # Older Ukrainian exports used the same spelling as the Russian year.
   # Only this label needs a locale lookup. Translating every unit for every
-  # row is expensive on large materials lists.
-  defp aliased_unit("год" = key) do
-    if unit_key(Item.unit_label("hour")) == key, do: "hour", else: @unit_aliases[key]
+  # row is expensive on large materials lists. The locale is the import's
+  # language when one is given, else the process locale (the admin's UI).
+  defp aliased_unit(key, language \\ nil)
+
+  defp aliased_unit("год" = key, language) do
+    if unit_key(hour_label(language)) == key, do: "hour", else: @unit_aliases[key]
   end
 
-  defp aliased_unit(key), do: Map.get(@unit_aliases, key)
+  defp aliased_unit(key, _language), do: Map.get(@unit_aliases, key)
+
+  defp hour_label(nil), do: Item.unit_label("hour")
+
+  # A content-language code may be a dialect ("uk-UA") the backend has no
+  # directory for; fall back to its base language, as `Browse` does.
+  defp hour_label(language) when is_binary(language) do
+    known = Gettext.known_locales(PhoenixKitCatalogue.Gettext)
+    base = language |> String.split("-") |> hd()
+    locale = if language in known, do: language, else: base
+
+    Gettext.with_locale(PhoenixKitCatalogue.Gettext, locale, fn -> Item.unit_label("hour") end)
+  end
+
+  defp hour_label(_language), do: hour_label(nil)
 
   @doc """
   Checks the user-provided unit map first, then the aliases and labels
   from all shipped languages. A bare `"год"` means an hour in Ukrainian
-  and a year in other locales. Unknown values default to `"piece"`.
+  and a year in other locales: the `:language` option (the import's
+  language) decides, else the current Gettext locale. Unknown values
+  default to `"piece"`.
   """
-  @spec normalize_unit(String.t(), map()) :: String.t()
-  def normalize_unit(value, unit_map \\ %{}) do
+  @spec normalize_unit(String.t(), map(), keyword()) :: String.t()
+  def normalize_unit(value, unit_map \\ %{}, opts \\ []) do
     normalized = unit_key(value)
 
     cond do
       Map.has_key?(unit_map, value) -> unit_map[value]
       Map.has_key?(unit_map, normalized) -> unit_map[normalized]
-      true -> aliased_unit(normalized) || "piece"
+      true -> aliased_unit(normalized, opts[:language]) || "piece"
     end
   end
 
@@ -701,8 +751,10 @@ defmodule PhoenixKitCatalogue.Import.Mapper do
           cleaned
       end
 
+    # `coef` is an integer only for a finite number: "NaN" and "Inf" parse
+    # too, and comparing a NaN raises.
     case Decimal.parse(cleaned) do
-      {decimal, ""} ->
+      {%Decimal{coef: coef} = decimal, ""} when is_integer(coef) ->
         if Decimal.compare(decimal, Decimal.new(0)) in [:gt, :eq] do
           {:ok, decimal}
         else
@@ -715,6 +767,17 @@ defmodule PhoenixKitCatalogue.Import.Mapper do
   end
 
   # ── Private ───────────────────────────────────────────────────
+
+  # A price that also fits the item's column: one with too many integer
+  # digits is a row error, not a write that stops the import.
+  defp column_price(value, field) do
+    with {:ok, decimal} <- normalize_price(value),
+         true <- Item.fits_column?(field, decimal) do
+      {:ok, decimal}
+    else
+      _ -> :error
+    end
+  end
 
   # Last byte offset of `needle` in `string`, or -1 when absent.
   defp last_index(string, needle) do
@@ -772,28 +835,35 @@ defmodule PhoenixKitCatalogue.Import.Mapper do
     |> String.replace("ß", "ss")
   end
 
-  defp build_item_attrs(mappings, row, unit_map) do
+  # `units` is `%{map: unit_map, language: import_language_or_nil}`.
+  defp build_item_attrs(mappings, row, units) do
     attrs =
       Enum.reduce(mappings, %{}, fn mapping, acc ->
         value = Enum.at(row, mapping.column_index, "")
-        apply_mapping(acc, mapping.target, value, unit_map)
+        apply_mapping(acc, mapping.target, value, units)
       end)
 
     validate_item_attrs(attrs)
   end
 
-  defp apply_mapping(acc, :skip, _value, _unit_map), do: acc
-  defp apply_mapping(acc, :name, value, _unit_map), do: Map.put(acc, :name, String.trim(value))
+  defp apply_mapping(acc, :skip, _value, _units), do: acc
+  defp apply_mapping(acc, :name, value, _units), do: Map.put(acc, :name, String.trim(value))
 
-  defp apply_mapping(acc, :description, value, _unit_map),
+  defp apply_mapping(acc, :description, value, _units),
     do: Map.put(acc, :description, String.trim(value))
 
-  defp apply_mapping(acc, :sku, value, _unit_map), do: Map.put(acc, :sku, String.trim(value))
+  defp apply_mapping(acc, :sku, value, _units), do: Map.put(acc, :sku, String.trim(value))
 
-  defp apply_mapping(acc, :base_price, value, _unit_map) do
-    case normalize_price(value) do
-      {:ok, decimal} -> Map.put(acc, :base_price, decimal)
-      :error -> Map.put(acc, :_price_error, value)
+  # A blank price cell is a row without a price (price on request), as a
+  # blank markup is one without an override; the column is nullable.
+  defp apply_mapping(acc, :base_price, value, _units) do
+    if String.trim(value) == "" do
+      acc
+    else
+      case column_price(value, :base_price) do
+        {:ok, decimal} -> Map.put(acc, :base_price, decimal)
+        :error -> Map.put(acc, :_price_error, value)
+      end
     end
   end
 
@@ -802,21 +872,21 @@ defmodule PhoenixKitCatalogue.Import.Mapper do
   # non-negative number; otherwise the row is rejected so a typo in one
   # cell doesn't silently fall back to the catalogue default and confuse
   # the user about why their override didn't take effect.
-  defp apply_mapping(acc, :markup_percentage, value, _unit_map) do
+  defp apply_mapping(acc, :markup_percentage, value, _units) do
     case String.trim(value) do
       "" ->
         acc
 
       trimmed ->
-        case normalize_price(trimmed) do
+        case column_price(trimmed, :markup_percentage) do
           {:ok, decimal} -> Map.put(acc, :markup_percentage, decimal)
           :error -> Map.put(acc, :_markup_error, trimmed)
         end
     end
   end
 
-  defp apply_mapping(acc, :unit, value, unit_map) do
-    normalized = normalize_unit(value, unit_map)
+  defp apply_mapping(acc, :unit, value, units) do
+    normalized = normalize_unit(value, units.map, language: units.language)
     data = Map.get(acc, :data, %{})
 
     acc
@@ -824,14 +894,14 @@ defmodule PhoenixKitCatalogue.Import.Mapper do
     |> Map.put(:data, Map.put(data, "original_unit", String.trim(value)))
   end
 
-  defp apply_mapping(acc, :item_type, value, _unit_map) do
+  defp apply_mapping(acc, :item_type, value, _units) do
     case normalize_item_type(value) do
       nil -> acc
       type -> Map.put(acc, :item_type, type)
     end
   end
 
-  defp apply_mapping(acc, :ai_notes, value, _unit_map) do
+  defp apply_mapping(acc, :ai_notes, value, _units) do
     case String.trim(value) do
       "" -> acc
       notes -> Map.put(acc, :ai_notes, notes)
@@ -841,7 +911,7 @@ defmodule PhoenixKitCatalogue.Import.Mapper do
   # Read here, resolved after the rows exist (`Import.Executor`), so an
   # item may depend on another row of the same file. An unreadable cell
   # rejects the row, like an unreadable price.
-  defp apply_mapping(acc, :dependencies, value, _unit_map) do
+  defp apply_mapping(acc, :dependencies, value, _units) do
     case DependencyCell.parse(value) do
       {:ok, []} -> acc
       {:ok, refs} -> Map.put(acc, :_dependencies, refs)
@@ -849,7 +919,7 @@ defmodule PhoenixKitCatalogue.Import.Mapper do
     end
   end
 
-  defp apply_mapping(acc, :category, value, _unit_map),
+  defp apply_mapping(acc, :category, value, _units),
     do: Map.put(acc, :_category_name, String.trim(value))
 
   # Manufacturer / supplier names get the same `_<x>_name` placeholder
@@ -857,14 +927,14 @@ defmodule PhoenixKitCatalogue.Import.Mapper do
   # creates the records) at import time. Blank cells skip the
   # placeholder entirely so the executor knows the row has no
   # manufacturer/supplier and won't try to look one up or link.
-  defp apply_mapping(acc, :manufacturer, value, _unit_map) do
+  defp apply_mapping(acc, :manufacturer, value, _units) do
     case String.trim(value) do
       "" -> acc
       name -> Map.put(acc, :_manufacturer_name, name)
     end
   end
 
-  defp apply_mapping(acc, :supplier, value, _unit_map) do
+  defp apply_mapping(acc, :supplier, value, _units) do
     case String.trim(value) do
       "" -> acc
       name -> Map.put(acc, :_supplier_name, name)
@@ -875,7 +945,7 @@ defmodule PhoenixKitCatalogue.Import.Mapper do
   # be a number above zero, optionally followed by "mm". A value in another
   # unit ("2,5 m", "120 cm") rejects the row: converting it would be a
   # guess, and a wrong size is multiplied by every sheet sold.
-  defp apply_mapping(acc, target, value, _unit_map)
+  defp apply_mapping(acc, target, value, _units)
        when target in [:length_mm, :width_mm, :thickness_mm] do
     case String.trim(value) do
       "" ->
@@ -889,7 +959,7 @@ defmodule PhoenixKitCatalogue.Import.Mapper do
     end
   end
 
-  defp apply_mapping(acc, :pack_size, value, _unit_map) do
+  defp apply_mapping(acc, :pack_size, value, _units) do
     case String.trim(value) do
       "" ->
         acc
@@ -904,27 +974,27 @@ defmodule PhoenixKitCatalogue.Import.Mapper do
 
   # The supplier row's own values travel together under `:_supplier_terms`
   # and are written with the row the executor attaches to the item.
-  defp apply_mapping(acc, target, value, unit_map) when is_map_key(@supplier_terms, target) do
+  defp apply_mapping(acc, target, value, units) when is_map_key(@supplier_terms, target) do
     case String.trim(value) do
       "" -> acc
-      trimmed -> put_supplier_term(acc, target, trimmed, unit_map)
+      trimmed -> put_supplier_term(acc, target, trimmed, units)
     end
   end
 
-  defp apply_mapping(acc, {:data, field_name}, value, _unit_map) do
+  defp apply_mapping(acc, {:data, field_name}, value, _units) do
     data = Map.get(acc, :data, %{})
     Map.put(acc, :data, Map.put(data, field_name, String.trim(value)))
   end
 
   # The column is `varchar(100)`; a longer code would fail the row's
   # supplier link after the item exists, so it rejects the row up front.
-  defp put_supplier_term(acc, :supplier_sku, value, _unit_map) do
+  defp put_supplier_term(acc, :supplier_sku, value, _units) do
     if String.length(value) <= 100,
       do: supplier_term(acc, :supplier_sku, value),
       else: Map.put_new(acc, :_supplier_sku_error, value)
   end
 
-  defp put_supplier_term(acc, :supplier_cost, value, _unit_map) do
+  defp put_supplier_term(acc, :supplier_cost, value, _units) do
     with {:ok, decimal} <- normalize_price(value),
          true <- Item.fits_column?(:unit_cost, decimal) do
       supplier_term(acc, :supplier_cost, decimal)
@@ -933,7 +1003,7 @@ defmodule PhoenixKitCatalogue.Import.Mapper do
     end
   end
 
-  defp put_supplier_term(acc, :supplier_currency, value, _unit_map) do
+  defp put_supplier_term(acc, :supplier_currency, value, _units) do
     currency = String.upcase(value)
 
     if currency =~ ~r/^[A-Z]{3}$/,
@@ -943,11 +1013,12 @@ defmodule PhoenixKitCatalogue.Import.Mapper do
 
   # Never coerced to "piece" the way an item's unit is: a cost read as per
   # piece when the file said something else is a wrong price.
-  defp put_supplier_term(acc, :supplier_cost_unit, value, unit_map) do
+  defp put_supplier_term(acc, :supplier_cost_unit, value, units) do
     normalized = unit_key(value)
 
     unit =
-      Map.get(unit_map, value) || Map.get(unit_map, normalized) || aliased_unit(normalized)
+      Map.get(units.map, value) || Map.get(units.map, normalized) ||
+        aliased_unit(normalized, units.language)
 
     if unit in Item.allowed_units(),
       do: supplier_term(acc, :supplier_cost_unit, unit),

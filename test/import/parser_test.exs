@@ -160,6 +160,17 @@ defmodule PhoenixKitCatalogue.Import.ParserTest do
       assert Parser.list_sheets(xlsx) == {:ok, ["Sheet1"]}
     end
 
+    test "a whole number in a numeric cell keeps no decimal point" do
+      numeric_row =
+        ~s(<row r="2"><c t="inlineStr"><is><t>Oak</t></is></c>) <>
+          ~s(<c t="n"><v>76002612</v></c><c t="n"><v>12.5</v></c></row>)
+
+      xlsx = XlsxFixture.workbook(XlsxFixture.row(1, ["Name", "SKU", "Price"]) <> numeric_row)
+
+      assert {:ok, result} = Parser.parse(xlsx, "numbers.xlsx")
+      assert result.rows == [["Oak", "76002612", "12.5"]]
+    end
+
     for {label, rows_xml} <- [
           {"a row number that is not a number", ~s(<row r="x"><c><v>1</v></c></row>)},
           {"XML that is cut off", ~s(<row r="1"><c><v>1</v>)}

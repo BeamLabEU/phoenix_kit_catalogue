@@ -8,6 +8,7 @@ defmodule PhoenixKitCatalogue.Web.ExportPickerTest do
   use PhoenixKitCatalogue.LiveCase, async: false
 
   alias PhoenixKitCatalogue.Catalogue
+  alias PhoenixKitCatalogue.Web.Routes
 
   @url "/en/admin/catalogues/export"
 
@@ -54,6 +55,53 @@ defmodule PhoenixKitCatalogue.Web.ExportPickerTest do
     assert Enum.sort(selected(view)) == Enum.sort([ctx.kitchen.uuid, ctx.loose.uuid])
     assert html =~ ctx.kitchen.uuid
     assert html =~ "2 / "
+  end
+
+  # The selection is posted, not put in the URL: a query string of every
+  # picked uuid outgrew the request line past ~140 catalogues.
+  test "the download posts the selection in a form, not a long URL", %{conn: conn} = ctx do
+    {:ok, view, _html} = live(conn, @url)
+
+    view
+    |> element(~s(#export-catalogue-picker [data-pick-all="folder:#{ctx.rooms.uuid}"]))
+    |> render_click()
+
+    html =
+      view
+      |> form("#export-form")
+      |> render_change(%{"destination" => "universal", "format" => "json"})
+
+    refute html =~ "export/download?"
+
+    assert has_element?(
+             view,
+             ~s(form#export-download-form[method="post"][action$="/export/download"])
+           )
+
+    assert has_element?(view, ~s(#export-download-form input[name="_csrf_token"]))
+
+    for uuid <- [ctx.kitchen.uuid, ctx.bath.uuid] do
+      assert has_element?(
+               view,
+               ~s(#export-download-form input[name="catalogue_uuids[]"][value="#{uuid}"])
+             )
+    end
+  end
+
+  test "the routes take the download as a POST as well as a GET" do
+    for routes <- [
+          Routes.admin_routes(),
+          Routes.admin_locale_routes()
+        ] do
+      {_, verbs} =
+        Macro.prewalk(routes, [], fn
+          {verb, _, ["/admin/catalogues/export/download" | _]} = node, acc -> {node, [verb | acc]}
+          node, acc -> {node, acc}
+        end)
+
+      assert :post in verbs
+      assert :get in verbs
+    end
   end
 
   # A destination/format change posted before a tick's re-render reached

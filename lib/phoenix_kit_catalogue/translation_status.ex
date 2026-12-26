@@ -107,10 +107,11 @@ defmodule PhoenixKitCatalogue.TranslationStatus do
   alias PhoenixKitEntities, as: Entities
   alias PhoenixKitEntities.EntityData
 
-  # The `xx-YY` shape every core language code has; the only other
-  # top-level `data` keys are namespaces (`meta`, an extension's) and
+  # The shape of a core language code: `xx-YY`, or a bare `xx` (`ru`,
+  # `ja`). The only other top-level `data` keys are namespaces (`meta`,
+  # an extension's, which `Extensions` keeps off both shapes) and
   # underscore-prefixed markers.
-  @language_code ~r/^[a-z]{2}-[A-Z]{2}$/
+  @language_code ~r/^[a-z]{2}(-[A-Z]{2})?$/
 
   @type state :: :missing | :stale | :unknown | :fresh
 

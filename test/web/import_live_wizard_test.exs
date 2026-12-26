@@ -118,15 +118,32 @@ defmodule PhoenixKitCatalogue.Web.ImportLiveWizardTest do
            errors: [],
            categories_created: 0,
            supplier_values_skipped: 2,
-           supplier_rows_failed: 1
+           supplier_rows_failed: 1,
+           supplier_failures: [
+             # The two shapes the executor reports: a changeset's messages
+             # and a bare reason.
+             {7, "Oak board", "0190f0c4-0000-7000-8000-000000000001",
+              "unit_cost: must be greater than or equal to 0"},
+             {9, "Pine board", "0190f0c4-0000-7000-8000-000000000002", :not_current}
+           ]
          }}
       )
 
       assert view |> element("#import-supplier-values-skipped") |> render() =~
                "Rows whose supplier values were skipped (no supplier): 2"
 
-      assert view |> element("#import-supplier-rows-failed") |> render() =~
-               "Rows whose supplier could not be saved: 1"
+      failed = view |> element("#import-supplier-rows-failed") |> render()
+      assert failed =~ "Rows whose supplier could not be saved: 1"
+      # Each failed row is named, with a link to its item.
+      assert failed =~ "Row 7:"
+      assert failed =~ "Oak board"
+      assert failed =~ "/items/0190f0c4-0000-7000-8000-000000000001/edit"
+      # ...and why it did not save.
+      assert failed =~ "unit_cost: must be greater than or equal to 0"
+      assert failed =~ "Row 9:"
+      assert failed =~ PhoenixKitCatalogue.Errors.message(:not_current)
+      # The list lives only on this page, so an item opens beside it.
+      assert failed =~ ~s(target="_blank")
     end
 
     test "the size and supplier-row targets can be picked for a column",
@@ -295,7 +312,78 @@ defmodule PhoenixKitCatalogue.Web.ImportLiveWizardTest do
     end
   end
 
+  describe "the import language reaches the unit defaults and the plan" do
+    # The test process reads labels in English, where a bare "год" is the
+    # year; only the import language (Ukrainian) makes it the hour.
+    defp mount_ukrainian_import(conn, cat) do
+      view = mount_at_map_step(conn, cat, headers: ~w(name unit vendor cost per))
+
+      :sys.replace_state(view.pid, fn state ->
+        table = state.socket.assigns.ets_table
+        :ets.delete_all_objects(table)
+        :ets.insert(table, {0, ["Item A", "год", "Timber OÜ", "10", "год"]})
+
+        assigns = Map.merge(state.socket.assigns, %{multilang_enabled: true, current_lang: "uk"})
+        put_in(state.socket.assigns, assigns)
+      end)
+
+      view
+    end
+
+    test "mapping the unit column reads its values in the import language",
+         %{conn: conn, catalogue: cat} do
+      view = mount_ukrainian_import(conn, cat)
+
+      render_change(view, "update_mapping", %{"column" => "1", "target" => "unit"})
+
+      assert current_assigns(view).unit_map == %{"год" => "hour"}
+    end
+
+    test "the plan reads a supplier cost unit in the import language",
+         %{conn: conn, catalogue: cat} do
+      view = mount_ukrainian_import(conn, cat)
+
+      for {column, target} <- [
+            {"0", "name"},
+            {"2", "supplier"},
+            {"3", "supplier_cost"},
+            {"4", "supplier_cost_unit"}
+          ] do
+        render_change(view, "update_mapping", %{"column" => column, "target" => target})
+      end
+
+      render_click(view, "continue_to_confirm", %{})
+
+      assert [%{_supplier_terms: %{"cost_unit" => "hour"}}] =
+               current_assigns(view).import_plan.items
+    end
+  end
+
   describe "language + duplicate mode toggles" do
+    test "switching the import language re-reads the unit defaults the admin left alone",
+         %{conn: conn, catalogue: cat} do
+      view = mount_at_map_step(conn, cat)
+
+      :sys.replace_state(view.pid, fn state ->
+        assigns =
+          Map.merge(state.socket.assigns, %{
+            multilang_enabled: true,
+            current_lang: "en",
+            unit_values: ["год", "kast"],
+            # "kast" was mapped by hand; "год" is still the English-read default.
+            unit_map: %{"год" => "year", "kast" => "pack"}
+          })
+
+        put_in(state.socket.assigns, assigns)
+      end)
+
+      render_change(view, "switch_language", %{"lang" => "uk"})
+      assert current_assigns(view).unit_map == %{"год" => "hour", "kast" => "pack"}
+
+      render_change(view, "switch_language", %{"lang" => "ru"})
+      assert current_assigns(view).unit_map == %{"год" => "year", "kast" => "pack"}
+    end
+
     test "switch_language sets the active language", %{conn: conn, catalogue: cat} do
       view = mount_at_map_step(conn, cat)
 

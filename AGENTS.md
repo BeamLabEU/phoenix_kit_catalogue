@@ -874,9 +874,10 @@ Pointers, not docs — the moduledocs are the contract.
   rows whose supplier was named but whose supplier row did not save
   (`supplier_rows_failed`). A cost unit
   is never coerced to `piece` the way an item's unit is. A unit label is
-  read as the operator's Gettext locale labels it before the language-blind
-  alias table (`Mapper.aliased_unit/1`): `год` is the Ukrainian hour and the
-  Russian year, and a translation or alias that makes a second such clash
+  read as the import's content language labels it (the wizard's language
+  tab; the operator's Gettext locale when multilang is off) before the
+  language-blind alias table (`Mapper.aliased_unit/2`): `год` is the
+  Ukrainian hour and the Russian year, and a translation or alias that makes a second such clash
   fails `test/import/mapper_test.exs`. `Mapper`'s `@exact_headers` is tried before
   the substring patterns and holds the export's own keys, so an exported
   file maps itself.

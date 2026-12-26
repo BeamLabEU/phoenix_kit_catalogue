@@ -146,6 +146,32 @@ defmodule PhoenixKitCatalogue.Catalogue.CrmLink do
     :exit, reason -> {:error, reason}
   end
 
+  @doc """
+  Whether `name` can be resolved without a refusal that is already known:
+  `{:error, {:ambiguous_name, uuids}}` when two live CRM companies share it
+  (the same match `resolve_or_create_company/3` makes), else `:ok`. Read
+  only; a caller inside its own transaction checks first, because the
+  refusal rolls `resolve_or_create_company/3`'s transaction back, and a
+  nested rollback aborts the caller's too.
+  """
+  @spec precheck_company(String.t()) :: :ok | {:error, {:ambiguous_name, [Ecto.UUID.t()]}}
+  def precheck_company(name) when is_binary(name) do
+    trimmed = String.trim(name)
+
+    if trimmed != "" and can_provision?() do
+      case existing_companies(trimmed) do
+        [_, _ | _] = several -> {:error, {:ambiguous_name, Enum.map(several, & &1.uuid)}}
+        _ -> :ok
+      end
+    else
+      :ok
+    end
+  rescue
+    _ -> :ok
+  catch
+    :exit, _ -> :ok
+  end
+
   # Creating the company and granting the role are ONE transaction. The
   # resolvers key on the ACTIVE ROLE, so a company created without one is
   # invisible to every picker — a failed grant must not leave that behind.

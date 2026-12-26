@@ -4097,3 +4097,38 @@ msgstr "Nimetu"
 
 msgid "Background AI translation, and how the lists and the item form behave"
 msgstr "AI taustatõlge ning loendite ja toote vormi käitumine"
+
+## Item form hints and the import's failed supplier rows (friction fixes)
+msgid "Only these numbers feed the item's area, volume and the size filter. Width, Height and Depth added as metadata are free text and are not used for them."
+msgstr "Ainult need arvud lähevad toote pindalasse, mahtu ja suurusefiltrisse. Metaandmetena lisatud Laius, Kõrgus ja Sügavus on vaba tekst ja neid selleks ei kasutata."
+
+msgid "Smart-catalogue items are priced by these rules, so they have no price, SKU, unit or dimensions fields."
+msgstr "Nutika kataloogi tooted hinnastatakse nende reeglite järgi, seega pole neil hinna, artikli, ühiku ega mõõtmete välju."
+
+msgid "A cost per m² or m³ is converted to the item's unit through its dimensions, a cost per pack through its pack size, when the item's unit allows it."
+msgstr "Hind m² või m³ kohta arvutatakse toote ühikusse ümber toote mõõtmete kaudu, hind paki kohta pakendi suuruse kaudu, kui toote ühik seda võimaldab."
+
+msgid "Row %{row}:"
+msgstr "Rida %{row}:"
+
+#: lib/phoenix_kit_catalogue/web/import_live.ex
+#, elixir-autogen, elixir-format
+msgid "This item no longer exists."
+msgstr "Seda artiklit enam ei ole."
+
+#: lib/phoenix_kit_catalogue/web/translations_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{count} row was already queued."
+msgid_plural "%{count} rows were already queued."
+msgstr[0] "%{count} rida oli juba järjekorras."
+msgstr[1] "%{count} rida oli juba järjekorras."
+
+#: lib/phoenix_kit_catalogue/import/executor.ex
+#, elixir-autogen, elixir-format
+msgid "The categories, manufacturers or suppliers this file names could not be saved, so nothing was imported."
+msgstr "Selles failis nimetatud kategooriaid, tootjaid või tarnijaid ei õnnestunud salvestada, seega ei imporditud midagi."
+
+#: lib/phoenix_kit_catalogue/web/translations_live.ex
+#, elixir-autogen, elixir-format
+msgid "Showing the first %{shown} of %{total} rows. Narrow the filter or search to see the rest; the counts and bulk actions cover them all."
+msgstr "Näidatakse esimest %{shown} rida %{total}-st. Ülejäänute nägemiseks kitsenda filtrit või otsingut; loendurid ja hulgitoimingud hõlmavad kõiki."

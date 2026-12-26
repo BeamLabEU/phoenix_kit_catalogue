@@ -124,6 +124,27 @@ defmodule PhoenixKitCatalogue.Catalogue.SlugsTest do
       assert slug["fr-FR"] == "vase-en-bois"
     end
 
+    test "fills a bare-code language (core ships `ru`, `ja`) and skips a namespace" do
+      changeset =
+        %Item{}
+        |> Ecto.Changeset.change(%{
+          name: "Wooden Vase",
+          slug: %{"en-US" => "wooden-vase"},
+          data: %{
+            "_primary_language" => "en-US",
+            "en-US" => %{"_name" => "Wooden Vase"},
+            "ru" => %{"_name" => "Ваза"},
+            "meta" => %{"_name" => "Not a language"}
+          }
+        })
+
+      slug =
+        changeset |> Slugs.maybe_generate(:slug, from: :name) |> Ecto.Changeset.get_field(:slug)
+
+      assert slug["ru"] == "vaza"
+      refute Map.has_key?(slug, "meta")
+    end
+
     test "carries the primary language's identity tail onto a generated secondary slug" do
       changeset =
         %Item{}

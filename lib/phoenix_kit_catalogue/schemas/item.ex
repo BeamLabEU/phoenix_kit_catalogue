@@ -76,6 +76,17 @@ defmodule PhoenixKitCatalogue.Schemas.Item do
     min_order_qty: {10, 4}
   }
 
+  # Columns where extra decimals are rounded as Postgres rounds them (a
+  # price of 4.885 has always been stored as 4.89), so only a value that
+  # still has too many integer digits after that rounding is refused:
+  # `numeric(12,2)` for the price, `numeric(7,2)` for the markup,
+  # `numeric(12,4)` for the default value.
+  @rounded_column_digits %{
+    base_price: {10, 2},
+    markup_percentage: {5, 2},
+    default_value: {8, 4}
+  }
+
   @doc "The base units one of which is a thing with a size: `piece`, `set`, `pair`, `sheet`, `roll`."
   @spec countable_units() :: [String.t()]
   def countable_units, do: @countable_units
@@ -277,12 +288,15 @@ defmodule PhoenixKitCatalogue.Schemas.Item do
     |> validate_inclusion(:unit, @units)
     |> validate_inclusion(:manufacturer_source, @manufacturer_sources)
     |> validate_number(:base_price, greater_than_or_equal_to: 0)
+    |> validate_column_digits(:base_price)
     |> validate_number(:markup_percentage, greater_than_or_equal_to: 0)
+    |> validate_column_digits(:markup_percentage)
     |> validate_number(:discount_percentage,
       greater_than_or_equal_to: 0,
       less_than_or_equal_to: 100
     )
     |> validate_number(:default_value, greater_than_or_equal_to: 0)
+    |> validate_column_digits(:default_value)
     |> validate_positive(:length_mm)
     |> validate_positive(:width_mm)
     |> validate_positive(:thickness_mm)
@@ -319,8 +333,10 @@ defmodule PhoenixKitCatalogue.Schemas.Item do
   (`length_mm` / `width_mm` / `thickness_mm`: 7 integer digits and 3
   decimals; `pack_size`, and the supplier row's `unit_cost` and
   `min_order_qty`: 10 and 4) — Postgres would raise on the first and round
-  the second away. `ItemSupplierInfo` uses it for its own columns of that
-  type.
+  the second away. `base_price`, `markup_percentage` and `default_value`
+  keep Postgres's rounding of extra decimals and are refused only when the
+  rounded value has too many integer digits. `ItemSupplierInfo` uses it for
+  its own columns of that type.
   """
   @spec validate_column_digits(Ecto.Changeset.t(), atom()) :: Ecto.Changeset.t()
   def validate_column_digits(changeset, field) do
@@ -339,6 +355,16 @@ defmodule PhoenixKitCatalogue.Schemas.Item do
   """
   @spec fits_column?(atom(), Decimal.t()) :: boolean()
   def fits_column?(field, %Decimal{} = value), do: column_digits_error(field, value) == nil
+
+  defp column_digits_error(field, %Decimal{coef: coef} = value)
+       when is_integer(coef) and is_map_key(@rounded_column_digits, field) do
+    {integers, places} = Map.fetch!(@rounded_column_digits, field)
+    limit = Decimal.new(1, 1, integers)
+
+    if Decimal.compare(value |> Decimal.abs() |> Decimal.round(places), limit) == :lt,
+      do: nil,
+      else: "must be less than #{Decimal.to_string(limit, :normal)}"
+  end
 
   defp column_digits_error(field, %Decimal{coef: coef} = value) when is_integer(coef) do
     {integers, places} = Map.fetch!(@column_digits, field)

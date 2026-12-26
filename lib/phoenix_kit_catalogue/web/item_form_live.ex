@@ -3430,6 +3430,12 @@ defmodule PhoenixKitCatalogue.Web.ItemFormLive do
             @supplier_form.draft["cost_unit"]
           )}
         </select>
+        <p class="text-xs text-base-content/50 pt-1">
+          {Gettext.gettext(
+            PhoenixKitCatalogue.Gettext,
+            "A cost per m² or m³ is converted to the item's unit through its dimensions, a cost per pack through its pack size, when the item's unit allows it."
+          )}
+        </p>
       </div>
 
       <div>
@@ -3896,6 +3902,12 @@ defmodule PhoenixKitCatalogue.Web.ItemFormLive do
               <h2 class="text-base font-semibold text-base-content/80">
                 {Gettext.gettext(PhoenixKitCatalogue.Gettext, "Dimensions and packaging")}
               </h2>
+              <p class="text-xs text-base-content/50 -mt-2">
+                {Gettext.gettext(
+                  PhoenixKitCatalogue.Gettext,
+                  "Only these numbers feed the item's area, volume and the size filter. Width, Height and Depth added as metadata are free text and are not used for them."
+                )}
+              </p>
 
               <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
                 <.decimal_input
@@ -3954,6 +3966,12 @@ defmodule PhoenixKitCatalogue.Web.ItemFormLive do
                 {Gettext.gettext(
                   PhoenixKitCatalogue.Gettext,
                   "Pick which catalogues this item applies to and set a value + unit per catalogue. Rows left blank inherit the defaults below."
+                )}
+              </p>
+              <p id="smart-item-no-pricing-note" class="text-xs text-base-content/50">
+                {Gettext.gettext(
+                  PhoenixKitCatalogue.Gettext,
+                  "Smart-catalogue items are priced by these rules, so they have no price, SKU, unit or dimensions fields."
                 )}
               </p>
 

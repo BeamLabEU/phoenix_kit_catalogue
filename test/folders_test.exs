@@ -138,6 +138,29 @@ defmodule PhoenixKitCatalogue.FoldersTest do
     end
   end
 
+  describe "update_folder/3" do
+    test "ignores a parent or position given with string keys, as with atom keys" do
+      a = create_folder(%{name: "A"})
+      a1 = create_folder(%{name: "A1", parent_uuid: a.uuid})
+
+      for parent_key <- [:parent_uuid, "parent_uuid"] do
+        position_key = if is_atom(parent_key), do: :position, else: "position"
+        name_key = if is_atom(parent_key), do: :name, else: "name"
+
+        {:ok, updated} =
+          Catalogue.update_folder(a, %{
+            name_key => "Renamed",
+            parent_key => a1.uuid,
+            position_key => 99
+          })
+
+        assert updated.name == "Renamed"
+        assert updated.parent_uuid == a.parent_uuid
+        assert updated.position == a.position
+      end
+    end
+  end
+
   describe "reorder_folders/2" do
     test "writes 1..N positions in the given order within a level" do
       a = create_folder(%{name: "A"})

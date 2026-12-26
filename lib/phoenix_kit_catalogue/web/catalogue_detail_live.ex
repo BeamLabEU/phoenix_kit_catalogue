@@ -6778,7 +6778,7 @@ defmodule PhoenixKitCatalogue.Web.CatalogueDetailLive do
       </div>
       <div
         :for={field <- SizeFilter.fields()}
-        class="grid grid-cols-[5rem_1fr_1fr] items-center gap-2"
+        class="grid grid-cols-[7rem_1fr_1fr] items-center gap-2"
       >
         <span class="text-sm text-base-content/70">{size_filter_label(field)}</span>
         <input
@@ -6802,9 +6802,11 @@ defmodule PhoenixKitCatalogue.Web.CatalogueDetailLive do
     """
   end
 
-  defp size_filter_label(:length_mm), do: gettext("Length")
-  defp size_filter_label(:width_mm), do: gettext("Width")
-  defp size_filter_label(:thickness_mm), do: gettext("Thickness")
+  # With the unit, as on the item form: the filter reads the numeric
+  # Dimensions fields, not the free-text width/height/depth metadata.
+  defp size_filter_label(:length_mm), do: gettext("Length (mm)")
+  defp size_filter_label(:width_mm), do: gettext("Width (mm)")
+  defp size_filter_label(:thickness_mm), do: gettext("Thickness (mm)")
 
   # Strategy-reorder modal options. Values must match the keys in
   # `@items_reorder_strategy_map`.

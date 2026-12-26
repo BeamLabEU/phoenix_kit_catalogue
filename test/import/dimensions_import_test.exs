@@ -339,8 +339,16 @@ defmodule PhoenixKitCatalogue.Import.DimensionsImportTest do
       plan =
         Mapper.build_import_plan(
           mappings([{"Name", :name}, {"Supplier", :supplier}, {"Cost", :supplier_cost}]),
-          [["Row kept", "Failing Timber OÜ", "830"], ["Row lost", "Failing Timber OÜ", "840"]]
+          # The nameless row is refused by the mapper, so the lost row is the
+          # plan's second item and the file's third row.
+          [
+            ["Row kept", "Failing Timber OÜ", "830"],
+            ["", "Failing Timber OÜ", "835"],
+            ["Row lost", "Failing Timber OÜ", "840"]
+          ]
         )
+
+      assert [%{name: "Row kept"}, %{name: "Row lost"}] = plan.items
 
       plan =
         update_in(plan.items, fn items ->
@@ -359,6 +367,12 @@ defmodule PhoenixKitCatalogue.Import.DimensionsImportTest do
       assert result.created == 2
       assert result.supplier_rows_failed == 1
       assert result.supplier_values_skipped == 0
+      # The report names the row and the item, not just the count.
+      # The row is the file's, not the item's place in the plan.
+      assert [{3, "Row lost", lost_uuid, reason}] = result.supplier_failures
+      # A changeset is flattened to its messages, so the result page can render it.
+      assert is_binary(reason) and reason =~ "unit_cost"
+      assert is_binary(lost_uuid)
       assert log =~ "could not attach supplier"
 
       [kept] = Catalogue.search_items("Row kept", catalogue_uuids: [target.uuid])
@@ -366,6 +380,38 @@ defmodule PhoenixKitCatalogue.Import.DimensionsImportTest do
 
       [lost] = Catalogue.search_items("Row lost", catalogue_uuids: [target.uuid])
       assert Catalogue.list_supplier_infos_for_item(lost.uuid) == []
+    end
+
+    # `create_supplier_info/2` promotes an item's first supplier row, and
+    # answers `:not_current` (no changeset) when that row is not open.
+    test "a supplier row that fails without a changeset is reported, and the import goes on" do
+      target = fixture_catalogue(%{name: "Closed supplier rows"})
+
+      plan =
+        Mapper.build_import_plan(
+          mappings([{"Name", :name}, {"Supplier", :supplier}, {"Cost", :supplier_cost}]),
+          [["Row closed", "Closed Timber OÜ", "830"], ["Row after", "Closed Timber OÜ", "840"]]
+        )
+
+      plan =
+        update_in(plan.items, fn items ->
+          Enum.map(items, fn
+            %{name: "Row closed"} = item ->
+              put_in(item[:_supplier_terms]["valid_to"], ~D[2000-01-01])
+
+            item ->
+              item
+          end)
+        end)
+
+      {result, _log} =
+        ExUnit.CaptureLog.with_log(fn -> Executor.execute(plan, target.uuid, nil) end)
+
+      assert result.created == 2
+      assert [{1, "Row closed", _uuid, :not_current}] = result.supplier_failures
+
+      [later] = Catalogue.search_items("Row after", catalogue_uuids: [target.uuid])
+      assert [_info] = Catalogue.list_supplier_infos_for_item(later.uuid)
     end
   end
 

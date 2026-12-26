@@ -10,6 +10,7 @@ defmodule PhoenixKitCatalogue.Web.ImportLiveExecuteTest do
   use PhoenixKitCatalogue.LiveCase, async: false
 
   alias PhoenixKitCatalogue.Catalogue
+  alias PhoenixKitCatalogue.Import.Mapper
 
   @import_url "/en/admin/catalogues/import"
 
@@ -220,7 +221,50 @@ defmodule PhoenixKitCatalogue.Web.ImportLiveExecuteTest do
         )
 
       assert row.module == "catalogue"
+      # Nothing failed, so there are no rows to name.
+      refute Map.has_key?(row.metadata, "supplier_failed_rows")
       refute_activity_logged("import.failed")
+    end
+
+    test "import.completed names the file rows whose supplier did not save",
+         %{conn: conn, catalogue: cat, scope: scope} do
+      view = start_import(conn, cat, scope, "lost.csv", "name\nFine Name\n")
+
+      mappings =
+        for {{header, target}, idx} <-
+              Enum.with_index([
+                {"Name", :name},
+                {"Supplier", :supplier},
+                {"Cost", :supplier_cost}
+              ]),
+            do: %{column_index: idx, header: header, target: target}
+
+      # The nameless row is refused by the mapper: the lost row is the plan's
+      # second item and the file's third row.
+      plan =
+        Mapper.build_import_plan(mappings, [
+          ["Row kept", "Lost Timber OÜ", "830"],
+          ["", "Lost Timber OÜ", "835"],
+          ["Row lost", "Lost Timber OÜ", "840"]
+        ])
+
+      plan =
+        update_in(plan.items, fn items ->
+          Enum.map(items, fn
+            %{name: "Row lost"} = item ->
+              put_in(item[:_supplier_terms]["unit_cost"], Decimal.new("-840"))
+
+            item ->
+              item
+          end)
+        end)
+
+      assert run_with_plan(view, fn _ -> plan end) == :done
+
+      assert_activity_logged("import.completed",
+        resource_uuid: cat.uuid,
+        metadata_has: %{"supplier_rows_failed" => 1, "supplier_failed_rows" => [3]}
+      )
     end
 
     # The plan is swapped in the page's state for one the executor cannot
@@ -348,6 +392,34 @@ defmodule PhoenixKitCatalogue.Web.ImportLiveExecuteTest do
         |> Enum.filter(&(&1.name == "Transport" and &1.item_type == "goods"))
 
       assert length(goods_transport) == 1
+    end
+  end
+
+  describe "Skip duplicates within the file" do
+    test "two identical rows import once", %{conn: conn, catalogue: cat} do
+      {:ok, view, _html} = live(conn, @import_url)
+      render_change(view, "validate_upload", %{"catalogue" => cat.uuid})
+
+      csv = "name,sku\nTwin,TW-1\nTwin,TW-1\nSingle,SG-1\n"
+
+      file =
+        Phoenix.LiveViewTest.file_input(view, "#upload-form", :import_file, [
+          %{last_modified: 1_700_000_000_000, name: "twins.csv", content: csv, type: "text/csv"}
+        ])
+
+      render_upload(file, "twins.csv")
+      render_submit(view, "parse_file", %{"catalogue" => cat.uuid})
+      render_click(view, "continue_to_confirm", %{})
+
+      assert :sys.get_state(view.pid).socket.assigns.duplicate_row_count == 1
+
+      render_change(view, "set_duplicate_mode", %{"mode" => "skip"})
+      render_click(view, "execute_import", %{})
+
+      assert_eventually(fn -> :sys.get_state(view.pid).socket.assigns.step == :done end)
+
+      names = cat.uuid |> Catalogue.list_items_for_catalogue() |> Enum.map(& &1.name)
+      assert Enum.sort(names) == ["Single", "Twin"]
     end
   end
 

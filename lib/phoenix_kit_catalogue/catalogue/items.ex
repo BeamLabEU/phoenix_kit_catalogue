@@ -218,6 +218,8 @@ defmodule PhoenixKitCatalogue.Catalogue.Items do
       :position ->
         order_by(query, [i, c],
           asc_nulls_last: c.position,
+          # Positions restart under every parent category.
+          asc: c.uuid,
           asc: i.position,
           asc: i.name,
           asc: i.uuid

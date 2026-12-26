@@ -4097,3 +4097,38 @@ msgstr "Ohne Titel"
 
 msgid "Background AI translation, and how the lists and the item form behave"
 msgstr "KI-Übersetzung im Hintergrund sowie das Verhalten der Listen und des Artikelformulars"
+
+## Item form hints and the import's failed supplier rows (friction fixes)
+msgid "Only these numbers feed the item's area, volume and the size filter. Width, Height and Depth added as metadata are free text and are not used for them."
+msgstr "Nur diese Zahlen fließen in Fläche, Volumen und den Größenfilter des Artikels ein. Als Metadaten hinzugefügte Breite, Höhe und Tiefe sind Freitext und werden dafür nicht verwendet."
+
+msgid "Smart-catalogue items are priced by these rules, so they have no price, SKU, unit or dimensions fields."
+msgstr "Artikel eines Smart-Katalogs werden über diese Regeln bepreist und haben daher keine Felder für Preis, Artikelnummer, Einheit oder Maße."
+
+msgid "A cost per m² or m³ is converted to the item's unit through its dimensions, a cost per pack through its pack size, when the item's unit allows it."
+msgstr "Ein Preis pro m² oder m³ wird über die Maße des Artikels in seine Einheit umgerechnet, ein Preis pro Pkg. über die Packungsgröße, sofern die Einheit des Artikels das zulässt."
+
+msgid "Row %{row}:"
+msgstr "Zeile %{row}:"
+
+#: lib/phoenix_kit_catalogue/web/import_live.ex
+#, elixir-autogen, elixir-format
+msgid "This item no longer exists."
+msgstr "Diese Position existiert nicht mehr."
+
+#: lib/phoenix_kit_catalogue/web/translations_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{count} row was already queued."
+msgid_plural "%{count} rows were already queued."
+msgstr[0] "%{count} Zeile war bereits in der Warteschlange."
+msgstr[1] "%{count} Zeilen waren bereits in der Warteschlange."
+
+#: lib/phoenix_kit_catalogue/import/executor.ex
+#, elixir-autogen, elixir-format
+msgid "The categories, manufacturers or suppliers this file names could not be saved, so nothing was imported."
+msgstr "Die in dieser Datei genannten Kategorien, Hersteller oder Lieferanten konnten nicht gespeichert werden, daher wurde nichts importiert."
+
+#: lib/phoenix_kit_catalogue/web/translations_live.ex
+#, elixir-autogen, elixir-format
+msgid "Showing the first %{shown} of %{total} rows. Narrow the filter or search to see the rest; the counts and bulk actions cover them all."
+msgstr "Es werden die ersten %{shown} von %{total} Zeilen angezeigt. Grenzen Sie Filter oder Suche ein, um den Rest zu sehen; die Zählungen und Sammelaktionen umfassen alle."

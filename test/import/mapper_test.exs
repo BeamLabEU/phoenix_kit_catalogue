@@ -134,6 +134,13 @@ defmodule PhoenixKitCatalogue.Import.MapperTest do
       assert {:ok, d} = Mapper.normalize_price("0")
       assert Decimal.equal?(d, Decimal.new("0"))
     end
+
+    # Decimal parses these too; comparing a NaN raises.
+    for value <- ["NaN", "nan", "Inf", "-inf", "Infinity"] do
+      test "rejects #{value}" do
+        assert :error = Mapper.normalize_price(unquote(value))
+      end
+    end
   end
 
   # The locales with a catalogue under priv/gettext.
@@ -328,6 +335,33 @@ defmodule PhoenixKitCatalogue.Import.MapperTest do
       assert clashes == [{"uk", "год", "hour", "year"}]
     end
 
+    # The import page has its own language: the admin's UI locale must not
+    # decide how a Ukrainian file reads.
+    test "the import's language decides the label, not the UI locale" do
+      ru = fn fun -> Gettext.with_locale(PhoenixKitCatalogue.Gettext, "ru", fun) end
+      uk = fn fun -> Gettext.with_locale(PhoenixKitCatalogue.Gettext, "uk", fun) end
+
+      assert ru.(fn -> Mapper.normalize_unit("год", %{}, language: "uk") end) == "hour"
+      assert ru.(fn -> Mapper.normalize_unit("Год", %{}, language: "uk-UA") end) == "hour"
+      assert uk.(fn -> Mapper.normalize_unit("год", %{}, language: "ru") end) == "year"
+      assert uk.(fn -> Mapper.normalize_unit("год", %{}, language: "en") end) == "year"
+      # The admin's own mapping still wins.
+      assert Mapper.normalize_unit("год", %{"год" => "piece"}, language: "uk") == "piece"
+
+      mappings = [
+        %{column_index: 0, header: "Name", target: :name},
+        %{column_index: 1, header: "Unit", target: :unit},
+        %{column_index: 2, header: "Cost unit", target: :supplier_cost_unit}
+      ]
+
+      plan =
+        ru.(fn ->
+          Mapper.build_import_plan(mappings, [["Монтаж", "год", "год"]], language: "uk")
+        end)
+
+      assert [%{unit: "hour", _supplier_terms: %{"cost_unit" => "hour"}}] = plan.items
+    end
+
     test "the cost unit of a supplier row follows the locale too" do
       mappings = [
         %{column_index: 0, header: "Name", target: :name},
@@ -478,6 +512,39 @@ defmodule PhoenixKitCatalogue.Import.MapperTest do
       assert Decimal.equal?(hd(plan.items).markup_percentage, Decimal.new("12.5"))
     end
 
+    test "a blank price cell is a row without a price" do
+      mappings = [
+        %{column_index: 0, header: "Name", target: :name},
+        %{column_index: 1, header: "Price", target: :base_price}
+      ]
+
+      plan = Mapper.build_import_plan(mappings, [["On request", "  "], ["Priced", "4,50"]])
+      assert plan.stats.valid == 2
+      assert [on_request, priced] = plan.items
+      refute Map.has_key?(on_request, :base_price)
+      assert Decimal.equal?(priced.base_price, Decimal.new("4.50"))
+    end
+
+    test "a price or markup too wide for its column is a row error" do
+      mappings = [
+        %{column_index: 0, header: "Name", target: :name},
+        %{column_index: 1, header: "Price", target: :base_price},
+        %{column_index: 2, header: "Markup", target: :markup_percentage}
+      ]
+
+      plan =
+        Mapper.build_import_plan(mappings, [
+          ["Wide price", "10000000000", ""],
+          ["Wide markup", "1", "100000"],
+          ["Fits", "9999999999.99", "99999.99"]
+        ])
+
+      assert plan.stats.valid == 1
+
+      assert [{1, {:invalid_price, "10000000000"}}, {2, {:invalid_markup, "100000"}}] =
+               plan.errors
+    end
+
     test "rejects unparseable markup values" do
       mappings = [
         %{column_index: 0, header: "Name", target: :name},
@@ -556,6 +623,49 @@ defmodule PhoenixKitCatalogue.Import.MapperTest do
       assert :markup_percentage in target_atoms
       assert :unit in target_atoms
       assert :category in target_atoms
+    end
+  end
+
+  describe "item_matches_existing?/3 (category column)" do
+    # Column mode: the row's cell names its category; the executor's lookup
+    # resolves it. Without the lookup every row was compared against "no
+    # category", so a re-import was never flagged.
+    defp existing_in(category_uuid),
+      do: %{
+        name: "Bolt",
+        sku: nil,
+        base_price: nil,
+        markup_percentage: nil,
+        unit: "piece",
+        category_uuid: category_uuid,
+        data: %{}
+      }
+
+    test "a row matches the item in the category its cell names" do
+      cat = Ecto.UUID.generate()
+      row = %{name: "Bolt", _category_name: "Hardware"}
+
+      assert Mapper.item_matches_existing?(row, existing_in(cat),
+               category_lookup: %{"Hardware" => cat}
+             )
+    end
+
+    test "a row naming a category no one has yet is not a duplicate" do
+      row = %{name: "Bolt", _category_name: "New shelf"}
+      refute Mapper.item_matches_existing?(row, existing_in(nil), category_lookup: %{})
+    end
+
+    test "a row naming one category does not match the same item in another" do
+      row = %{name: "Bolt", _category_name: "Hardware"}
+
+      refute Mapper.item_matches_existing?(row, existing_in(nil),
+               category_lookup: %{"Hardware" => Ecto.UUID.generate()}
+             )
+    end
+
+    test "a blank cell means uncategorized" do
+      row = %{name: "Bolt", _category_name: ""}
+      assert Mapper.item_matches_existing?(row, existing_in(nil), category_lookup: %{})
     end
   end
 
