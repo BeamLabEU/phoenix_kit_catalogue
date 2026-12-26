@@ -4116,3 +4116,15 @@ msgstr ""
 
 msgid "Row %{row}:"
 msgstr ""
+
+#: lib/phoenix_kit_catalogue/web/import_live.ex
+#, elixir-autogen, elixir-format
+msgid "This item no longer exists."
+msgstr ""
+
+#: lib/phoenix_kit_catalogue/web/translations_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{count} row was already queued."
+msgid_plural "%{count} rows were already queued."
+msgstr[0] ""
+msgstr[1] ""

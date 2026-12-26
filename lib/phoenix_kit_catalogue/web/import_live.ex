@@ -594,29 +594,43 @@ defmodule PhoenixKitCatalogue.Web.ImportLive do
       # Apply — or between a read here and the write — survives. The
       # earlier read-then-merge closed only the first window (review
       # sweep, 2026-09-12).
-      target = Catalogue.get_item(change.item.uuid) || change.item
-      owned = Pro100Plan.data_owned_keys(change)
-      attrs = pro100_update_attrs(change, owned)
+      case Catalogue.get_item(change.item.uuid) do
+        # Deleted for good since the preview: updating the preview's copy
+        # would raise on the missing row and stop the Apply midway.
+        nil ->
+          message =
+            Gettext.gettext(PhoenixKitCatalogue.Gettext, "This item no longer exists.")
 
-      case Catalogue.update_item(target, attrs,
-             actor_uuid: actor,
-             data_owned_keys: owned,
-             mode: "auto"
-           ) do
-        {:ok, _updated} ->
-          {count + 1, fails}
+          {count, [%{row: change.row, reason: :error, message: message} | fails]}
 
-        {:error, changeset} ->
-          error = %{
-            row: change.row,
-            reason: :error,
-            message: changeset_error_string(changeset)
-          }
-
-          {count, [error | fails]}
+        target ->
+          write_pro100_update(target, change, actor, {count, fails})
       end
     else
       {count, fails}
+    end
+  end
+
+  defp write_pro100_update(target, change, actor, {count, fails}) do
+    owned = Pro100Plan.data_owned_keys(change)
+    attrs = pro100_update_attrs(change, owned)
+
+    case Catalogue.update_item(target, attrs,
+           actor_uuid: actor,
+           data_owned_keys: owned,
+           mode: "auto"
+         ) do
+      {:ok, _updated} ->
+        {count + 1, fails}
+
+      {:error, reason} ->
+        message =
+          case reason do
+            %Ecto.Changeset{} = changeset -> changeset_error_string(changeset)
+            other -> PhoenixKitCatalogue.Errors.message(other)
+          end
+
+        {count, [%{row: change.row, reason: :error, message: message} | fails]}
     end
   end
 
