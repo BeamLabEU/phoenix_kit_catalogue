@@ -65,10 +65,18 @@ defmodule PhoenixKitCatalogue.Web.ExportPickerTest do
     |> element(~s(#export-catalogue-picker [data-pick-all="folder:#{ctx.rooms.uuid}"]))
     |> render_click()
 
-    html = view |> form("#export-form") |> render_change(%{"destination" => "universal", "format" => "json"})
+    html =
+      view
+      |> form("#export-form")
+      |> render_change(%{"destination" => "universal", "format" => "json"})
 
     refute html =~ "export/download?"
-    assert has_element?(view, ~s(form#export-download-form[method="post"][action$="/export/download"]))
+
+    assert has_element?(
+             view,
+             ~s(form#export-download-form[method="post"][action$="/export/download"])
+           )
+
     assert has_element?(view, ~s(#export-download-form input[name="_csrf_token"]))
 
     for uuid <- [ctx.kitchen.uuid, ctx.bath.uuid] do

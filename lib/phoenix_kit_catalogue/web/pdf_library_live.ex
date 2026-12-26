@@ -169,7 +169,9 @@ defmodule PhoenixKitCatalogue.Web.PdfLibraryLive do
         )
 
       shown = MapSet.new(socket.assigns.pdfs, & &1.uuid)
-      {:noreply, assign(socket, :pdfs, socket.assigns.pdfs ++ Enum.reject(more, &(&1.uuid in shown)))}
+
+      {:noreply,
+       assign(socket, :pdfs, socket.assigns.pdfs ++ Enum.reject(more, &(&1.uuid in shown)))}
     else
       {:noreply, socket}
     end

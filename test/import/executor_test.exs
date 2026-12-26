@@ -89,7 +89,8 @@ defmodule PhoenixKitCatalogue.Import.ExecutorTest do
         stats: %{total: 2, valid: 2, invalid: 0}
       }
 
-      result = ExUnit.CaptureLog.with_log(fn -> Executor.execute(plan, cat.uuid, nil) end) |> elem(0)
+      result =
+        ExUnit.CaptureLog.with_log(fn -> Executor.execute(plan, cat.uuid, nil) end) |> elem(0)
 
       assert result.created == 2
       assert result.categories_created == 1
