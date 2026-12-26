@@ -722,8 +722,10 @@ defmodule PhoenixKitCatalogue.Import.Mapper do
           cleaned
       end
 
+    # `coef` is an integer only for a finite number: "NaN" and "Inf" parse
+    # too, and comparing a NaN raises.
     case Decimal.parse(cleaned) do
-      {decimal, ""} ->
+      {%Decimal{coef: coef} = decimal, ""} when is_integer(coef) ->
         if Decimal.compare(decimal, Decimal.new(0)) in [:gt, :eq] do
           {:ok, decimal}
         else
@@ -736,6 +738,17 @@ defmodule PhoenixKitCatalogue.Import.Mapper do
   end
 
   # ── Private ───────────────────────────────────────────────────
+
+  # A price that also fits the item's column: one with too many integer
+  # digits is a row error, not a write that stops the import.
+  defp column_price(value, field) do
+    with {:ok, decimal} <- normalize_price(value),
+         true <- Item.fits_column?(field, decimal) do
+      {:ok, decimal}
+    else
+      _ -> :error
+    end
+  end
 
   # Last byte offset of `needle` in `string`, or -1 when absent.
   defp last_index(string, needle) do
@@ -812,10 +825,16 @@ defmodule PhoenixKitCatalogue.Import.Mapper do
 
   defp apply_mapping(acc, :sku, value, _units), do: Map.put(acc, :sku, String.trim(value))
 
+  # A blank price cell is a row without a price (price on request), as a
+  # blank markup is one without an override; the column is nullable.
   defp apply_mapping(acc, :base_price, value, _units) do
-    case normalize_price(value) do
-      {:ok, decimal} -> Map.put(acc, :base_price, decimal)
-      :error -> Map.put(acc, :_price_error, value)
+    if String.trim(value) == "" do
+      acc
+    else
+      case column_price(value, :base_price) do
+        {:ok, decimal} -> Map.put(acc, :base_price, decimal)
+        :error -> Map.put(acc, :_price_error, value)
+      end
     end
   end
 
@@ -830,7 +849,7 @@ defmodule PhoenixKitCatalogue.Import.Mapper do
         acc
 
       trimmed ->
-        case normalize_price(trimmed) do
+        case column_price(trimmed, :markup_percentage) do
           {:ok, decimal} -> Map.put(acc, :markup_percentage, decimal)
           :error -> Map.put(acc, :_markup_error, trimmed)
         end

@@ -134,6 +134,13 @@ defmodule PhoenixKitCatalogue.Import.MapperTest do
       assert {:ok, d} = Mapper.normalize_price("0")
       assert Decimal.equal?(d, Decimal.new("0"))
     end
+
+    # Decimal parses these too; comparing a NaN raises.
+    for value <- ["NaN", "nan", "Inf", "-inf", "Infinity"] do
+      test "rejects #{value}" do
+        assert :error = Mapper.normalize_price(unquote(value))
+      end
+    end
   end
 
   # The locales with a catalogue under priv/gettext.
@@ -503,6 +510,38 @@ defmodule PhoenixKitCatalogue.Import.MapperTest do
       plan = Mapper.build_import_plan(mappings, [["Item", "12,5"]])
       assert plan.stats.valid == 1
       assert Decimal.equal?(hd(plan.items).markup_percentage, Decimal.new("12.5"))
+    end
+
+    test "a blank price cell is a row without a price" do
+      mappings = [
+        %{column_index: 0, header: "Name", target: :name},
+        %{column_index: 1, header: "Price", target: :base_price}
+      ]
+
+      plan = Mapper.build_import_plan(mappings, [["On request", "  "], ["Priced", "4,50"]])
+      assert plan.stats.valid == 2
+      assert [on_request, priced] = plan.items
+      refute Map.has_key?(on_request, :base_price)
+      assert Decimal.equal?(priced.base_price, Decimal.new("4.50"))
+    end
+
+    test "a price or markup too wide for its column is a row error" do
+      mappings = [
+        %{column_index: 0, header: "Name", target: :name},
+        %{column_index: 1, header: "Price", target: :base_price},
+        %{column_index: 2, header: "Markup", target: :markup_percentage}
+      ]
+
+      plan =
+        Mapper.build_import_plan(mappings, [
+          ["Wide price", "10000000000", ""],
+          ["Wide markup", "1", "100000"],
+          ["Fits", "9999999999.99", "99999.99"]
+        ])
+
+      assert plan.stats.valid == 1
+      assert [{1, {:invalid_price, "10000000000"}}, {2, {:invalid_markup, "100000"}}] =
+               plan.errors
     end
 
     test "rejects unparseable markup values" do

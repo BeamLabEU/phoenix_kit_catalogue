@@ -180,6 +180,25 @@ defmodule PhoenixKitCatalogue.SchemasTest do
       assert errors[:catalogue_uuid]
     end
 
+    # numeric(12,2), numeric(7,2) and numeric(12,4): Postgres would raise on
+    # these, and rounds extra decimals, so those still pass.
+    for {field, too_wide, fits} <- [
+          {:base_price, "10000000000", "9999999999.994"},
+          {:markup_percentage, "99999.995", "99999.99"},
+          {:default_value, "100000000", "99999999.12345"}
+        ] do
+      test "#{field} too wide for its column is a changeset error" do
+        base = %{name: "Panel", catalogue_uuid: @valid_catalogue_uuid}
+
+        cs = Item.changeset(%Item{}, Map.put(base, unquote(field), unquote(too_wide)))
+        refute cs.valid?
+        assert [message] = errors_on(cs)[unquote(field)]
+        assert message =~ "must be less than"
+
+        assert Item.changeset(%Item{}, Map.put(base, unquote(field), unquote(fits))).valid?
+      end
+    end
+
     test "rejects name over 255 chars" do
       cs =
         Item.changeset(%Item{}, %{
