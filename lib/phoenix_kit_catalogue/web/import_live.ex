@@ -948,7 +948,9 @@ defmodule PhoenixKitCatalogue.Web.ImportLive do
   defp maybe_deduplicate(plan, :import, _catalogue_uuid, _opts), do: plan
 
   defp maybe_deduplicate(plan, :skip, catalogue_uuid, opts) do
-    unique_items = Enum.uniq(plan.items)
+    # Every plan item carries its own file row (`:_row`), so two identical
+    # rows differ only there.
+    unique_items = Enum.uniq_by(plan.items, &Map.delete(&1, :_row))
 
     existing_items = Catalogue.list_items_for_catalogue(catalogue_uuid)
 

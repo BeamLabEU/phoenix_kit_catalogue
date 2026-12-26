@@ -394,6 +394,34 @@ defmodule PhoenixKitCatalogue.Web.ImportLiveExecuteTest do
     end
   end
 
+  describe "Skip duplicates within the file" do
+    test "two identical rows import once", %{conn: conn, catalogue: cat} do
+      {:ok, view, _html} = live(conn, @import_url)
+      render_change(view, "validate_upload", %{"catalogue" => cat.uuid})
+
+      csv = "name,sku\nTwin,TW-1\nTwin,TW-1\nSingle,SG-1\n"
+
+      file =
+        Phoenix.LiveViewTest.file_input(view, "#upload-form", :import_file, [
+          %{last_modified: 1_700_000_000_000, name: "twins.csv", content: csv, type: "text/csv"}
+        ])
+
+      render_upload(file, "twins.csv")
+      render_submit(view, "parse_file", %{"catalogue" => cat.uuid})
+      render_click(view, "continue_to_confirm", %{})
+
+      assert :sys.get_state(view.pid).socket.assigns.duplicate_row_count == 1
+
+      render_change(view, "set_duplicate_mode", %{"mode" => "skip"})
+      render_click(view, "execute_import", %{})
+
+      assert_eventually(fn -> :sys.get_state(view.pid).socket.assigns.step == :done end)
+
+      names = cat.uuid |> Catalogue.list_items_for_catalogue() |> Enum.map(& &1.name)
+      assert Enum.sort(names) == ["Single", "Twin"]
+    end
+  end
+
   defp type_import(conn, cat) do
     {:ok, view, _html} = live(conn, @import_url)
     render_change(view, "validate_upload", %{"catalogue" => cat.uuid})
