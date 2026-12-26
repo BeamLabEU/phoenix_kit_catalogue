@@ -10,6 +10,7 @@ defmodule PhoenixKitCatalogue.Web.ImportLiveExecuteTest do
   use PhoenixKitCatalogue.LiveCase, async: false
 
   alias PhoenixKitCatalogue.Catalogue
+  alias PhoenixKitCatalogue.Import.Mapper
 
   @import_url "/en/admin/catalogues/import"
 
@@ -241,7 +242,7 @@ defmodule PhoenixKitCatalogue.Web.ImportLiveExecuteTest do
       # The nameless row is refused by the mapper: the lost row is the plan's
       # second item and the file's third row.
       plan =
-        PhoenixKitCatalogue.Import.Mapper.build_import_plan(mappings, [
+        Mapper.build_import_plan(mappings, [
           ["Row kept", "Lost Timber OÜ", "830"],
           ["", "Lost Timber OÜ", "835"],
           ["Row lost", "Lost Timber OÜ", "840"]
