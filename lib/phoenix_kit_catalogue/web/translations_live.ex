@@ -432,21 +432,35 @@ defmodule PhoenixKitCatalogue.Web.TranslationsLive do
     # sweep's own ceiling on queued jobs rather than inventing a second
     # knob; a filter matching more than that gets queued a batch at a
     # time, one click per batch.
+    #
+    # A row this page already queued is still `:missing` while its job
+    # runs, so it is passed over rather than taking a place in the batch;
+    # a row someone else queued answers `conflict?: true` and is counted
+    # apart, so the next click reaches the rows after them.
     cap = SweepSettings.sweep_max_per_run()
-    rows = Enum.take(matched, cap)
-    truncated? = length(matched) > cap
+    in_flight = socket.assigns.in_flight
+    pending = Enum.reject(matched, &in_flight?(in_flight, &1))
 
-    {socket, enqueued, errors} =
-      Enum.reduce(rows, {socket, 0, 0}, fn row, {sock, ok, err} ->
-        case do_bulk_enqueue(sock, row) do
-          {:ok, sock} -> {sock, ok + 1, err}
-          {:error, sock} -> {sock, ok, err + 1}
-        end
-      end)
+    {socket, counts, rest} = enqueue_batch(socket, pending, cap, {0, 0, 0})
+    {enqueued, already, errors} = counts
 
     socket
-    |> flash_bulk_result(enqueued, errors, truncated?)
+    |> flash_bulk_result({enqueued, errors, already}, rest != [])
     |> refresh_rows()
+  end
+
+  # The cap counts the rows this click tried to queue; a conflict asked
+  # one cheap question and inserted nothing, so it does not.
+  defp enqueue_batch(socket, rows, cap, {enqueued, _, errors} = counts)
+       when rows == [] or enqueued + errors >= cap,
+       do: {socket, counts, rows}
+
+  defp enqueue_batch(socket, [row | rest], cap, {enqueued, already, errors}) do
+    case do_bulk_enqueue(socket, row) do
+      {:ok, socket} -> enqueue_batch(socket, rest, cap, {enqueued + 1, already, errors})
+      {:conflict, socket} -> enqueue_batch(socket, rest, cap, {enqueued, already + 1, errors})
+      {:error, socket} -> enqueue_batch(socket, rest, cap, {enqueued, already, errors + 1})
+    end
   end
 
   # `row.lang` comes from `TranslationStatus.list(langs: target_langs(...))`,
@@ -469,8 +483,11 @@ defmodule PhoenixKitCatalogue.Web.TranslationsLive do
         actor_uuid: Helpers.actor_uuid(socket)
       }
 
+      key = {resource_type, row.uuid, row.lang}
+
       case Translations.enqueue(params) do
-        {:ok, _} -> {:ok, track_key(socket, {resource_type, row.uuid, row.lang}, true)}
+        {:ok, %{conflict?: true}} -> {:conflict, track_key(socket, key, true)}
+        {:ok, _} -> {:ok, track_key(socket, key, true)}
         {:error, _reason} -> {:error, socket}
       end
     else
@@ -478,11 +495,15 @@ defmodule PhoenixKitCatalogue.Web.TranslationsLive do
     end
   end
 
-  defp flash_bulk_result(socket, 0, 0, _truncated?) do
+  defp flash_bulk_result(socket, {0, 0, 0}, _truncated?) do
     put_flash(socket, :info, gettext("Nothing matched the current filter."))
   end
 
-  defp flash_bulk_result(socket, enqueued, 0, truncated?) do
+  defp flash_bulk_result(socket, {0, 0, already}, truncated?) do
+    put_flash(socket, :info, already_queued_notice(already) |> append_truncated_notice(truncated?))
+  end
+
+  defp flash_bulk_result(socket, {enqueued, 0, already}, truncated?) do
     message =
       ngettext(
         "Queued %{count} translation.",
@@ -490,15 +511,30 @@ defmodule PhoenixKitCatalogue.Web.TranslationsLive do
         enqueued,
         count: enqueued
       )
+      |> append_already_queued(already)
 
     put_flash(socket, :info, append_truncated_notice(message, truncated?))
   end
 
-  defp flash_bulk_result(socket, enqueued, errors, truncated?) do
+  defp flash_bulk_result(socket, {enqueued, errors, already}, truncated?) do
     message =
       gettext("Queued %{ok}; %{failed} could not be queued.", ok: enqueued, failed: errors)
+      |> append_already_queued(already)
 
     put_flash(socket, :warning, append_truncated_notice(message, truncated?))
+  end
+
+  # Rows someone else had queued already: not counted as queued now.
+  defp append_already_queued(message, 0), do: message
+  defp append_already_queued(message, already), do: message <> " " <> already_queued_notice(already)
+
+  defp already_queued_notice(already) do
+    ngettext(
+      "%{count} row was already queued.",
+      "%{count} rows were already queued.",
+      already,
+      count: already
+    )
   end
 
   # More rows matched than the sweep's per-tick cap allows one bulk click

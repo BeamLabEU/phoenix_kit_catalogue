@@ -26,6 +26,7 @@ defmodule PhoenixKitCatalogue.Web.TranslationsLiveTest do
   alias PhoenixKitCatalogue.AITranslatable
   alias PhoenixKitCatalogue.Catalogue
   alias PhoenixKitCatalogue.TranslationStatus
+  alias PhoenixKitCatalogue.Web.Settings, as: SweepSettings
 
   @base "/en/admin/catalogues/translations"
   @lang "fr-FR"
@@ -202,6 +203,32 @@ defmodule PhoenixKitCatalogue.Web.TranslationsLiveTest do
       assert length(jobs) == 1
       assert [%{args: %{"resource_type" => "catalogue_item", "resource_uuid" => uuid}}] = jobs
       assert uuid == item.uuid
+    end
+
+    test "a second bulk click queues the next batch, and another page's jobs count as already queued",
+         %{conn: conn} do
+      SweepSettings.update_sweep_max_per_run(2)
+      on_exit(fn -> SweepSettings.update_sweep_max_per_run(200) end)
+
+      for name <- ~w(Alpha Beta Gamma), do: create_item!(name)
+
+      {:ok, view, _html} = live(conn, @base <> "?type=item&lang=#{@lang}")
+      button = "button[phx-click='bulk_translate_missing']"
+
+      view |> element(button) |> render_click()
+      assert length(translate_worker_jobs()) == 2
+
+      html = view |> element(button) |> render_click()
+      assert length(translate_worker_jobs()) == 3
+      assert html =~ "Queued 1 translation."
+
+      # A second page knows nothing of these jobs: each answers a conflict.
+      {:ok, other, _html} = live(conn, @base <> "?type=item&lang=#{@lang}")
+      html = other |> element(button) |> render_click()
+
+      assert length(translate_worker_jobs()) == 3
+      assert html =~ "3 rows were already queued."
+      refute html =~ "Queued"
     end
 
     test "a crafted phx-value-type does not crash the LiveView", %{conn: conn} do
