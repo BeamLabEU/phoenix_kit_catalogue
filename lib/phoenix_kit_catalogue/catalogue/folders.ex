@@ -212,7 +212,7 @@ defmodule PhoenixKitCatalogue.Catalogue.Folders do
   @spec update_folder(Folder.t(), map(), keyword()) ::
           {:ok, Folder.t()} | {:error, Ecto.Changeset.t(Folder.t())}
   def update_folder(%Folder{} = folder, attrs, opts \\ []) do
-    attrs = attrs |> Map.delete(:parent_uuid) |> Map.delete(:position)
+    attrs = Map.drop(attrs, [:parent_uuid, :position, "parent_uuid", "position"])
 
     case folder |> Folder.changeset(attrs) |> repo().update() do
       {:ok, updated} = ok ->
