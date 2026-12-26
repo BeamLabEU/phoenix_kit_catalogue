@@ -108,6 +108,25 @@ defmodule PhoenixKitCatalogue.Web.TranslationsLiveTest do
       end
     end
 
+    # The table renders up to a cap; the counts and the bulk actions read
+    # every row. Past the cap the page says how many it leaves out (it used
+    # to cap the list the counts and "Queue all" were built from, silently).
+    test "past the display cap the table says so and the counts cover every row", %{
+      conn: conn
+    } do
+      Application.put_env(:phoenix_kit_catalogue, :translations_display_cap, 1)
+      on_exit(fn -> Application.delete_env(:phoenix_kit_catalogue, :translations_display_cap) end)
+
+      for name <- ["Cap A", "Cap B", "Cap C"], do: create_item!(name)
+
+      {:ok, view, _html} = live(conn, @base <> "?type=item&lang=#{@lang}&q=Cap")
+
+      assert has_element?(view, "#translations-truncated", "Showing the first 1 of 3 rows")
+
+      render_click(view, "bulk_translate_missing", %{})
+      assert length(translate_worker_jobs()) == 3
+    end
+
     test "lists an item as missing for the selected language", %{conn: conn} do
       item = create_item!("Widget")
 

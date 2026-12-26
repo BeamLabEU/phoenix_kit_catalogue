@@ -4127,3 +4127,8 @@ msgstr[1] "%{count} rida oli juba järjekorras."
 #, elixir-autogen, elixir-format
 msgid "The categories, manufacturers or suppliers this file names could not be saved, so nothing was imported."
 msgstr "Selles failis nimetatud kategooriaid, tootjaid või tarnijaid ei õnnestunud salvestada, seega ei imporditud midagi."
+
+#: lib/phoenix_kit_catalogue/web/translations_live.ex
+#, elixir-autogen, elixir-format
+msgid "Showing the first %{shown} of %{total} rows. Narrow the filter or search to see the rest; the counts and bulk actions cover them all."
+msgstr "Näidatakse esimest %{shown} rida %{total}-st. Ülejäänute nägemiseks kitsenda filtrit või otsingut; loendurid ja hulgitoimingud hõlmavad kõiki."

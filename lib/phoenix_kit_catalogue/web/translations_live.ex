@@ -75,17 +75,12 @@ defmodule PhoenixKitCatalogue.Web.TranslationsLive do
   alias PhoenixKitCatalogue.Web.TableQuery
   alias PhoenixKitCatalogue.Workers.TranslationSweepWorker
 
-  # Upper bound on how many (resource, lang) rows ONE TYPE contributes to
-  # one filter scope (each type is listed separately in `load_rows/2` and
-  # `bulk_enqueue/2` — this is a per-type cap, not a combined one). Sized
-  # above item_count × target_language_count for this fork's actual
-  # catalogue (665 items × 2 languages = 1330; the old 1000 silently
-  # dropped 330 item rows from both the table AND the header counts,
-  # since both are derived from the same capped list). Still a fixed
-  # bound, not real pagination — there is no pager in this first cut (not
-  # asked for by the block-6 plan's Task 5 interfaces); revisit with one
-  # if the catalogue grows another order of magnitude.
-  @per_page 5000
+  # Rows the table renders at most. The counts, the search and the bulk
+  # actions read every row (`per_page: :all`): a cap there left the tab
+  # counts and "Queue all" silently short past it. Past this many the
+  # table says how many it leaves out. (`:translations_display_cap` lowers
+  # it in this module's tests, which can't build 5000 rows.)
+  @display_cap 5000
 
   @all_types [:item, :category, :set_label, :set_value]
   @all_states ~w(missing stale unknown fresh)
@@ -124,6 +119,7 @@ defmodule PhoenixKitCatalogue.Web.TranslationsLive do
               in_flight: MapSet.new(),
               refresh_scheduled?: false,
               rows: [],
+              rows_matching: 0,
               counts: %{},
               total: 0
             )
@@ -309,12 +305,15 @@ defmodule PhoenixKitCatalogue.Web.TranslationsLive do
 
     all_rows =
       types
-      |> Enum.flat_map(&TranslationStatus.list(&1, langs: langs, per_page: @per_page))
+      |> Enum.flat_map(&TranslationStatus.list(&1, langs: langs, per_page: :all))
       |> TableQuery.search(state.search, & &1.name)
       |> Enum.sort_by(&{&1.name, &1.lang})
 
+    matching = filter_by_state(all_rows, state.translation_state)
+
     assign(socket,
-      rows: filter_by_state(all_rows, state.translation_state),
+      rows: Enum.take(matching, display_cap()),
+      rows_matching: length(matching),
       counts: Enum.frequencies_by(all_rows, & &1.state),
       total: length(all_rows)
     )
@@ -368,6 +367,9 @@ defmodule PhoenixKitCatalogue.Web.TranslationsLive do
   # event can send anything) and bulk enqueue (defense in depth — bulk's
   # own `lang` already comes from the normalized filter above).
   defp valid_target_lang?(lang, languages), do: is_binary(lang) and lang in languages
+
+  defp display_cap,
+    do: Application.get_env(:phoenix_kit_catalogue, :translations_display_cap, @display_cap)
 
   defp filter_by_state(rows, "all"), do: rows
   defp filter_by_state(rows, s), do: Enum.filter(rows, &(Atom.to_string(&1.state) == s))
@@ -423,7 +425,7 @@ defmodule PhoenixKitCatalogue.Web.TranslationsLive do
     matched =
       types
       |> Enum.flat_map(
-        &TranslationStatus.list(&1, langs: langs, state: target_state, per_page: @per_page)
+        &TranslationStatus.list(&1, langs: langs, state: target_state, per_page: :all)
       )
       |> TableQuery.search(socket.assigns.search, & &1.name)
 
@@ -789,6 +791,22 @@ defmodule PhoenixKitCatalogue.Web.TranslationsLive do
               />
             </:tabs>
           </Shared.list_controls_row>
+        </div>
+
+        <div
+          :if={@rows_matching > length(@rows)}
+          id="translations-truncated"
+          role="status"
+          class="alert alert-info"
+        >
+          <.icon name="hero-information-circle" class="w-5 h-5" />
+          <span>
+            {gettext(
+              "Showing the first %{shown} of %{total} rows. Narrow the filter or search to see the rest; the counts and bulk actions cover them all.",
+              shown: length(@rows),
+              total: @rows_matching
+            )}
+          </span>
         </div>
 
         <%!-- Table --%>
