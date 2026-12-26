@@ -15,6 +15,7 @@ defmodule PhoenixKitCatalogue.Catalogue.PdfLibraryTest do
   import ExUnit.CaptureLog
 
   alias Ecto.Adapters.SQL
+  alias Ecto.Adapters.SQL.Sandbox
   alias PhoenixKit.Modules.Storage
   alias PhoenixKitCatalogue.Catalogue
   alias PhoenixKitCatalogue.Catalogue.PdfLibrary
@@ -232,7 +233,7 @@ defmodule PhoenixKitCatalogue.Catalogue.PdfLibraryTest do
 
       holder =
         Task.async(fn ->
-          :ok = Ecto.Adapters.SQL.Sandbox.checkout(Repo)
+          :ok = Sandbox.checkout(Repo)
 
           Repo.transaction(fn ->
             Repo.query!("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
@@ -936,7 +937,7 @@ defmodule PhoenixKitCatalogue.Catalogue.PdfLibraryTest do
 
       holder =
         Task.async(fn ->
-          :ok = Ecto.Adapters.SQL.Sandbox.checkout(Repo)
+          :ok = Sandbox.checkout(Repo)
 
           Repo.transaction(fn ->
             Repo.query!("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [

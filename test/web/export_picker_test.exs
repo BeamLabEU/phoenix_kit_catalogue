@@ -8,6 +8,7 @@ defmodule PhoenixKitCatalogue.Web.ExportPickerTest do
   use PhoenixKitCatalogue.LiveCase, async: false
 
   alias PhoenixKitCatalogue.Catalogue
+  alias PhoenixKitCatalogue.Web.Routes
 
   @url "/en/admin/catalogues/export"
 
@@ -89,8 +90,8 @@ defmodule PhoenixKitCatalogue.Web.ExportPickerTest do
 
   test "the routes take the download as a POST as well as a GET" do
     for routes <- [
-          PhoenixKitCatalogue.Web.Routes.admin_routes(),
-          PhoenixKitCatalogue.Web.Routes.admin_locale_routes()
+          Routes.admin_routes(),
+          Routes.admin_locale_routes()
         ] do
       {_, verbs} =
         Macro.prewalk(routes, [], fn

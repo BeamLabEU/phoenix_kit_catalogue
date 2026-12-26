@@ -220,9 +220,7 @@ defmodule PhoenixKitCatalogue.Catalogue.PdfLibrary do
         with {:ok, file, dedup_kind} <-
                store_via_core(tmp_path, original_filename, byte_size, actor_uuid),
              {:ok, pdf} <-
-               with_file_lock(file.uuid, fn ->
-                 add_library_entry(file, dedup_kind, original_filename, byte_size, opts)
-               end) do
+               locked_library_entry(file, dedup_kind, original_filename, byte_size, opts) do
           PubSub.broadcast(:pdf, pdf.uuid)
           {:ok, pdf}
         end
@@ -230,6 +228,12 @@ defmodule PhoenixKitCatalogue.Catalogue.PdfLibrary do
       {:error, posix} ->
         {:error, {:tmp_file_missing, posix}}
     end
+  end
+
+  defp locked_library_entry(file, dedup_kind, original_filename, byte_size, opts) do
+    with_file_lock(file.uuid, fn ->
+      add_library_entry(file, dedup_kind, original_filename, byte_size, opts)
+    end)
   end
 
   # Under the file's lock: the file is read again, since a delete holding
