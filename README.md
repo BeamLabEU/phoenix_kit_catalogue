@@ -9,8 +9,7 @@ Designed for manufacturing companies (e.g. kitchen/furniture producers) that nee
 - **Catalogues** — top-level groupings with configurable markup and discount percentage for pricing; featured image + file attachments; opt-in metadata (brand, collection, season, region, vendor reference)
 - **Categories** — nested subdivisions within a catalogue (arbitrary-depth tree via V103 `parent_uuid`); sibling-scoped position ordering; trash/restore/delete cascades through the whole subtree; optional featured image
 - **Items** — individual products with SKU, base price, unit of measure, and computed `sale_price` (post-markup) + `final_price` (post-discount). Optional per-item metadata fields (color, weight, dimensions, …) stored on `item.data["meta"]`; featured image + file attachments
-- **Manufacturers** — company directory with many-to-many supplier linking
-- **Suppliers** — delivery companies linked to manufacturers
+- **Manufacturers and suppliers** — companies in the CRM module (`phoenix_kit_crm`) holding the `manufacturer` / `supplier` role; the catalogue keeps the per-item sourcing facts (cost, SKU, lead time). The local manufacturer/supplier tables and their functions remain as the fallback for hosts without CRM
 - **Pricing chain** — `base → markup → discount`: per-catalogue defaults plus optional per-item override on each leg (`nil` inherits, any value including `0` overrides)
 - **Smart catalogues** — a `kind: "smart"` catalogue holds items that reference *other* catalogues with a value + unit (e.g. "5% of Kitchen, $20 flat of Hardware"); rules live in `phoenix_kit_cat_item_catalogue_rules` and inherit from per-item defaults when null
 - **Search** — case-insensitive search by name, description, or SKU (per-category, per-catalogue, and global)
@@ -41,6 +40,15 @@ mix phoenix_kit.update
 > `{:phoenix_kit_catalogue, path: "../phoenix_kit_catalogue"}`
 
 PhoenixKit discovers the module automatically. Enable **Catalogues** in **Admin > Modules**.
+
+### Oban queue for PDF text extraction
+
+PDF text extraction runs in the `catalogue_pdf` Oban queue (recommended
+limit: 2). `mix phoenix_kit.update` adds it to the host's Oban config; a host
+that lists its queues by hand adds `catalogue_pdf: 2` to `queues:`. Without
+the queue, uploads still succeed but each extraction is marked failed with a
+message naming the queue; once the queue runs, **Retry** (or **Retry stuck**
+in the PDF library) extracts them.
 
 ### JavaScript hooks (required for the interactive components)
 
@@ -255,6 +263,9 @@ Item.service?(item)
 Catalogue.effective_item_type(item)              # never raises: loads the catalogue itself when it is not preloaded
 Catalogue.swap_category_positions(cat_a, cat_b)    # atomic position swap
 
+# ── Manufacturers / Suppliers (local tables) ──────────
+# The fallback for hosts without CRM; with CRM installed, manufacturers and
+# suppliers are CRM companies and these local lists are not used.
 # ── Manufacturers ─────────────────────────────────────
 Catalogue.list_manufacturers(status: "active")
 Catalogue.create_manufacturer(%{name: "Blum", website: "https://blum.com"})
@@ -551,11 +562,11 @@ The module registers admin tabs via `PhoenixKit.Module`:
 
 | Path | View |
 |------|------|
-| `/admin/catalogues` | Catalogue list with Active/Deleted tabs |
+| `/admin/catalogues` | Catalogue list with Active/Deleted tabs (delete forever from Deleted) |
 | `/admin/catalogues/new` | New catalogue form |
 | `/admin/catalogues/:uuid` | Catalogue detail with categories, items, status tabs |
-| `/admin/catalogues/:uuid/edit` | Edit catalogue + permanent delete |
-| `/admin/catalogues/categories/:uuid/edit` | Edit category + move + permanent delete |
+| `/admin/catalogues/:uuid/edit` | Edit catalogue |
+| `/admin/catalogues/categories/:uuid/edit` | Edit category + move |
 | `/admin/catalogues/items/:uuid/edit` | Edit item + move |
 | `/admin/catalogues/attributes` (+ `/new`, `/:uuid/edit`) | Attribute groups |
 | `/admin/catalogues/import` | Import wizard (universal + Pro100) |
