@@ -959,6 +959,19 @@ defmodule PhoenixKitCatalogue.Web.ImportLive do
     end)
   end
 
+  # Category-column mode: each row's cell names its category, so duplicate
+  # detection resolves it through the executor's own lookup (comparing every
+  # row against "no category" flagged no re-import at all).
+  defp column_category_lookup(%{assigns: %{import_category_mode: :column}} = socket, lang) do
+    Executor.category_lookup(
+      socket.assigns.selected_catalogue.uuid,
+      lang,
+      socket.assigns.category_match_across_languages
+    )
+  end
+
+  defp column_category_lookup(_socket, _lang), do: nil
+
   defp maybe_deduplicate(plan, :import, _catalogue_uuid, _opts), do: plan
 
   defp maybe_deduplicate(plan, :skip, catalogue_uuid, opts) do
@@ -1199,6 +1212,7 @@ defmodule PhoenixKitCatalogue.Web.ImportLive do
     existing_duplicates =
       Mapper.detect_existing_duplicates(import_plan, socket.assigns.selected_catalogue.uuid,
         category_uuid: import_category,
+        category_lookup: column_category_lookup(socket, import_lang),
         language: import_lang
       )
 
@@ -1485,6 +1499,7 @@ defmodule PhoenixKitCatalogue.Web.ImportLive do
     import_plan =
       maybe_deduplicate(import_plan, socket.assigns.duplicate_mode, catalogue_uuid,
         category_uuid: category_uuid,
+        category_lookup: column_category_lookup(socket, import_lang),
         language: import_lang,
         catalogue_item_type: socket.assigns.selected_catalogue.item_type
       )

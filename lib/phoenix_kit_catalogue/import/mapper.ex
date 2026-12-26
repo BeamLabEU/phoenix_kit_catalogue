@@ -460,6 +460,11 @@ defmodule PhoenixKitCatalogue.Import.Mapper do
   ## Options
 
     * `:category_uuid` — the target category UUID (nil = uncategorized)
+    * `:category_lookup` — category-column mode: the executor's
+      `name => uuid` lookup (`Executor.category_lookup/3`). Each row is then
+      compared under the category its cell names: a blank cell means
+      uncategorized, a name no category has yet can't be a duplicate.
+      Overrides `:category_uuid`.
     * `:language` — the import language code (nil = no multilang)
     * `:catalogue_item_type` — the catalogue's item type, which its inheriting
       items read as (see `item_matches_existing?/3`); read from the catalogue
@@ -468,6 +473,7 @@ defmodule PhoenixKitCatalogue.Import.Mapper do
   @spec detect_existing_duplicates(import_plan(), String.t(), keyword()) :: non_neg_integer()
   def detect_existing_duplicates(plan, catalogue_uuid, opts \\ []) do
     category_uuid = Keyword.get(opts, :category_uuid)
+    category_lookup = Keyword.get(opts, :category_lookup)
     language = Keyword.get(opts, :language)
 
     import Ecto.Query
@@ -506,8 +512,10 @@ defmodule PhoenixKitCatalogue.Import.Mapper do
       end
 
     Enum.count(plan.items, fn import_item ->
+      category = row_category(import_item, category_uuid, category_lookup)
+
       Enum.any?(existing_items, fn existing ->
-        fields_match?(import_item, existing, category_uuid, language, catalogue_type)
+        fields_match?(import_item, existing, category, language, catalogue_type)
       end)
     end)
   end
@@ -525,16 +533,36 @@ defmodule PhoenixKitCatalogue.Import.Mapper do
   ## Options
 
     * `:category_uuid` — the target category UUID (nil = uncategorized)
+    * `:category_lookup` — category-column mode, as in
+      `detect_existing_duplicates/3`
     * `:language` — the import language code (nil = no multilang)
     * `:catalogue_item_type` — the item type of the catalogue the existing
       item belongs to (nil = goods)
   """
   @spec item_matches_existing?(map(), map(), keyword()) :: boolean()
   def item_matches_existing?(import_item, existing, opts \\ []) do
-    category_uuid = Keyword.get(opts, :category_uuid)
+    category =
+      row_category(
+        import_item,
+        Keyword.get(opts, :category_uuid),
+        Keyword.get(opts, :category_lookup)
+      )
+
     language = Keyword.get(opts, :language)
     catalogue_type = Keyword.get(opts, :catalogue_item_type)
-    fields_match?(import_item, existing, category_uuid, language, catalogue_type)
+    fields_match?(import_item, existing, category, language, catalogue_type)
+  end
+
+  # The category a row lands in: the fixed one, or in column mode the one
+  # its cell names (the executor resolves it the same way). `:unknown` — a
+  # name no category has yet — matches no existing item.
+  defp row_category(_import_item, category_uuid, nil), do: category_uuid
+
+  defp row_category(import_item, _category_uuid, lookup) when is_map(lookup) do
+    case import_item[:_category_name] do
+      name when name in [nil, ""] -> nil
+      name -> Map.get(lookup, name, :unknown)
+    end
   end
 
   defp fields_match?(import_item, existing, category_uuid, language, catalogue_type) do
@@ -598,6 +626,7 @@ defmodule PhoenixKitCatalogue.Import.Mapper do
 
   defp item_type_matches?(_import_item, _existing, _catalogue_type), do: true
 
+  defp category_matches?(_existing, :unknown), do: false
   defp category_matches?(existing, nil), do: is_nil(existing.category_uuid)
   defp category_matches?(existing, uuid), do: existing.category_uuid == uuid
 

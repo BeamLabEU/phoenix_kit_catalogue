@@ -626,6 +626,49 @@ defmodule PhoenixKitCatalogue.Import.MapperTest do
     end
   end
 
+  describe "item_matches_existing?/3 (category column)" do
+    # Column mode: the row's cell names its category; the executor's lookup
+    # resolves it. Without the lookup every row was compared against "no
+    # category", so a re-import was never flagged.
+    defp existing_in(category_uuid),
+      do: %{
+        name: "Bolt",
+        sku: nil,
+        base_price: nil,
+        markup_percentage: nil,
+        unit: "piece",
+        category_uuid: category_uuid,
+        data: %{}
+      }
+
+    test "a row matches the item in the category its cell names" do
+      cat = Ecto.UUID.generate()
+      row = %{name: "Bolt", _category_name: "Hardware"}
+
+      assert Mapper.item_matches_existing?(row, existing_in(cat),
+               category_lookup: %{"Hardware" => cat}
+             )
+    end
+
+    test "a row naming a category no one has yet is not a duplicate" do
+      row = %{name: "Bolt", _category_name: "New shelf"}
+      refute Mapper.item_matches_existing?(row, existing_in(nil), category_lookup: %{})
+    end
+
+    test "a row naming one category does not match the same item in another" do
+      row = %{name: "Bolt", _category_name: "Hardware"}
+
+      refute Mapper.item_matches_existing?(row, existing_in(nil),
+               category_lookup: %{"Hardware" => Ecto.UUID.generate()}
+             )
+    end
+
+    test "a blank cell means uncategorized" do
+      row = %{name: "Bolt", _category_name: ""}
+      assert Mapper.item_matches_existing?(row, existing_in(nil), category_lookup: %{})
+    end
+  end
+
   describe "item_matches_existing?/3 (markup)" do
     test "items differ when one has an override and the other inherits" do
       import_item = %{

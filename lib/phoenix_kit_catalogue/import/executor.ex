@@ -304,6 +304,19 @@ defmodule PhoenixKitCatalogue.Import.Executor do
     end)
   end
 
+  @doc """
+  The `name => uuid` lookup a category-column import matches its cells
+  against, read from the catalogue's existing categories (no writes): the
+  same one `execute/4` starts from, so duplicate detection before the
+  import sees each row under the category it will land in.
+  """
+  @spec category_lookup(String.t(), String.t() | nil, boolean()) :: %{String.t() => String.t()}
+  def category_lookup(catalogue_uuid, language, match_across) do
+    catalogue_uuid
+    |> Catalogue.list_categories_for_catalogue()
+    |> build_category_lookup(language, match_across)
+  end
+
   # Builds the `name => uuid` lookup the importer uses to match column
   # values to existing categories.
   #
