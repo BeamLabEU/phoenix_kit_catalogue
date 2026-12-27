@@ -4135,3 +4135,6 @@ msgstr "Näidatakse esimest %{shown} rida %{total}-st. Ülejäänute nägemiseks
 
 msgid "A rule's value must be a number from 0 to 99999999. Nothing was saved."
 msgstr "Reegli väärtus peab olema arv vahemikus 0 kuni 99999999. Midagi ei salvestatud."
+
+msgid "The item saved, but its rules did not. Check the rules and save again."
+msgstr "Toode salvestati, kuid selle reegleid mitte. Kontrollige reegleid ja salvestage uuesti."

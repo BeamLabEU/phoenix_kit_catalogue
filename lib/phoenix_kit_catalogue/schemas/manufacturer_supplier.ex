@@ -58,6 +58,12 @@ defmodule PhoenixKitCatalogue.Schemas.ManufacturerSupplier do
     |> validate_required(@required_fields)
     |> validate_inclusion(:manufacturer_source, @sources)
     |> validate_inclusion(:supplier_source, @sources)
-    |> unique_constraint([:manufacturer_uuid, :supplier_uuid])
+    # The inferred index name exceeds Postgres's 63-byte identifier limit
+    # and the index was created truncated (core's chain named it the same
+    # way), so name it explicitly — otherwise a duplicate link raises out
+    # of the insert instead of answering this changeset.
+    |> unique_constraint([:manufacturer_uuid, :supplier_uuid],
+      name: :phoenix_kit_cat_manufacturer_suppliers_manufacturer_uuid_suppli
+    )
   end
 end

@@ -1,6 +1,7 @@
 ## 0.54.0 - 2026-12-27
 
 Reviews: `dev_docs/release_reviews/0.54.0/CLAUDE_REVIEW.md`,
+`dev_docs/release_reviews/0.54.0/MISTRAL_REVIEW.md`,
 `dev_docs/pull_requests/2026/163-import-export-pdf-fixes/CLAUDE_REVIEW.md`.
 
 **Requirements.** `phoenix_kit` `>= 3.14.1 and < 4.0.0` (was `>= 3.13.0`).
@@ -51,6 +52,15 @@ No catalogue migration is needed.
 - A smart rule value that cannot be saved stops the save with a message
   before the item is written. Before, the item was saved without its rules,
   and on a new item a second Save created a duplicate.
+- A smart rule set that cannot be saved after the item was written — the
+  referenced catalogue was deleted while the form was open — is reported on
+  the item's edit form instead of breaking the form, and on a new item the
+  save lands on the edit form so the next Save updates rather than
+  duplicates. A forged rule unit no longer reaches the save.
+- A constraint violation on a smart rule's referenced catalogue or on a
+  duplicate manufacturer-supplier link answers a changeset error instead of
+  raising: both names exceed Postgres's 63-byte identifier limit and are now
+  declared on the changesets explicitly.
 - PDF library: uploading a file while its last entry is being deleted no
   longer leaves the new entry on a trashed file. Deleting an entry someone
   else has just deleted reports an error instead of crashing the page.

@@ -4150,3 +4150,6 @@ msgstr "Показаны первые %{shown} из %{total} строк. Уто�
 
 msgid "A rule's value must be a number from 0 to 99999999. Nothing was saved."
 msgstr "Значение правила должно быть числом от 0 до 99999999. Ничего не сохранено."
+
+msgid "The item saved, but its rules did not. Check the rules and save again."
+msgstr "Позиция сохранена, но её правила — нет. Проверьте правила и сохраните снова."

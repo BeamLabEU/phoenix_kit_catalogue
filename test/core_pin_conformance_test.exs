@@ -14,7 +14,10 @@ defmodule PhoenixKitCatalogue.CorePinConformanceTest do
   would notice, which is why the check is a test rather than a convention.
 
   The requirement is `>= 3.14.1 and < 4.0.0`. The floor is the
-  ecosystem-wide minimum; the code itself needs 3.13.0, the first core
+  ecosystem-wide minimum — every sibling module pins it, and 3.14.0
+  breaks `mix deps.get` in a host with credo and no jason line of its
+  own (fixed in 3.14.1), so the patch floor is .1, not .0; the code
+  itself needs 3.13.0, the first core
   whose orphan-file check honours a module's `file_references/0` for a
   table outside `public`, so a host with a schema prefix no longer has the
   PDF library's files and the catalogue's images trashed as orphans. It

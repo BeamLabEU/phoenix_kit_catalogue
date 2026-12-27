@@ -76,6 +76,7 @@ defmodule PhoenixKitCatalogue.Web.ItemFormLive do
   alias PhoenixKitCatalogue.Extensions
   alias PhoenixKitCatalogue.Metadata
   alias PhoenixKitCatalogue.Paths
+  alias PhoenixKitCatalogue.Schemas.CatalogueRule
   alias PhoenixKitCatalogue.Schemas.Item
   alias PhoenixKitCatalogue.Schemas.ItemDependency
   alias PhoenixKitCatalogue.Web.DependencyDraft
@@ -129,6 +130,11 @@ defmodule PhoenixKitCatalogue.Web.ItemFormLive do
   @compile {:no_warn_undefined, PhoenixKitCRM.Paths}
 
   @translatable_fields ["name", "description", "seo_title", "seo_description"]
+
+  # The units a smart rule may carry — the rule changeset's own list. A
+  # forged `set_catalogue_rule_unit` event is kept out of the working set
+  # with it, so the save never writes the item and then fails the rules.
+  @rule_units CatalogueRule.allowed_units()
 
   # Free-decimal `<.decimal_input>` fields: "2,5" reaches the changeset's
   # `:decimal` cast as "2.5" — see `Web.Helpers.normalize_decimal_params/2`.
@@ -939,10 +945,20 @@ defmodule PhoenixKitCatalogue.Web.ItemFormLive do
       nil ->
         {:noreply, socket}
 
-      entry ->
-        new_unit = if unit in ["", nil], do: nil, else: unit
-        working_rules = Map.put(rules, uuid, %{entry | unit: new_unit})
+      entry when unit in ["", nil] ->
+        working_rules = Map.put(rules, uuid, %{entry | unit: nil})
         {:noreply, assign(socket, :working_rules, working_rules)}
+
+      entry when unit in @rule_units ->
+        working_rules = Map.put(rules, uuid, %{entry | unit: unit})
+        {:noreply, assign(socket, :working_rules, working_rules)}
+
+      # A unit the rule changeset would refuse never enters the working
+      # set: the select offers only the allowed ones, so this is a forged
+      # event — let through, it would write the item and then fail the
+      # rules save.
+      _entry ->
+        {:noreply, socket}
     end
   end
 
@@ -2600,6 +2616,18 @@ defmodule PhoenixKitCatalogue.Web.ItemFormLive do
          |> assign(:current_tab, :dependencies)
          |> put_flash(:error, dependency_error_message())}
 
+      # The item's own fields saved; a rule set that does not is reported
+      # like a dependency that does not — the rule's changeset is not the
+      # item form's. The staged rules stay, so a corrected Save retries them.
+      {:error, %Ecto.Changeset{data: %CatalogueRule{}}} ->
+        {:noreply,
+         socket
+         |> refresh_after_edit(
+           Catalogue.get_item(socket.assigns.item.uuid) || socket.assigns.item
+         )
+         |> assign(:current_tab, :details)
+         |> put_flash(:error, rules_not_saved_message())}
+
       {:error, %Ecto.Changeset{} = changeset} ->
         {:noreply, assign_changeset(socket, changeset)}
 
@@ -2613,58 +2641,73 @@ defmodule PhoenixKitCatalogue.Web.ItemFormLive do
 
   defp create_item(params, socket, mode) do
     with :ok <- check_rule_values(socket),
-         {:ok, item} <- Catalogue.create_item(params, actor_opts(socket)),
-         # Translations the form already holds (a value-mode AI translate,
-         # a typed secondary name) were made against this source: stamp
-         # them fresh rather than leaving the new row `:unknown`.
-         item = PhoenixKitCatalogue.TranslationStatus.stamp_all_translated(item),
-         {:ok, _rules} <- maybe_put_rules(socket, item),
-         :ok <- Attachments.maybe_rename_pending_folder(socket, item) do
-      apply_attribute_assignment(socket, item)
-      # The item exists now: a dependency that does not save is reported
-      # on its edit form, like a supplier that does not.
-      dependencies_saved? = match?({:ok, _}, put_dependencies(socket, item))
+         {:ok, item} <- Catalogue.create_item(params, actor_opts(socket)) do
+      # Translations the form already holds (a value-mode AI translate,
+      # a typed secondary name) were made against this source: stamp
+      # them fresh rather than leaving the new row `:unknown`.
+      item = PhoenixKitCatalogue.TranslationStatus.stamp_all_translated(item)
 
-      {_left, failures} =
-        SupplierDraft.apply(
-          socket.assigns.supplier_draft,
-          item.uuid,
-          [],
-          socket.assigns.all_suppliers,
-          actor_opts(socket)
-        )
+      case maybe_put_rules(socket, item) do
+        {:ok, _rules} ->
+          :ok = Attachments.maybe_rename_pending_folder(socket, item)
+          finish_create_item(socket, item, mode)
 
-      # "Save" (stay) on a new item lands on its edit form — the record
-      # exists now, so staying means continuing to edit it. The original
-      # return_to rides along so the eventual exit still goes home. A
-      # supplier that did not save lands there too, named in the flash:
-      # the staged row itself does not survive the navigation.
-      target =
-        if mode == :stay or failures != [] or not dependencies_saved?,
-          do: Paths.item_edit(item.uuid) <> return_to_suffix(socket),
-          else: redirect_target(socket, item)
-
-      socket =
-        socket
-        |> put_flash(:info, Gettext.gettext(PhoenixKitCatalogue.Gettext, "Item created."))
-        |> put_save_problems(nil, failures)
-
-      socket =
-        if dependencies_saved?,
-          do: socket,
-          else: put_flash(socket, :error, dependency_error_message())
-
-      {:noreply, push_navigate(socket, to: target)}
+        {:error, reason} ->
+          # The item exists now: a rule set that does not save is reported
+          # on its edit form, like a dependency or a supplier that does
+          # not. Staying on the new form would let the next Save create a
+          # second item.
+          {:noreply,
+           socket
+           |> put_flash(:error, rule_failure_message(reason))
+           |> push_navigate(to: Paths.item_edit(item.uuid) <> return_to_suffix(socket))}
+      end
     else
       {:error, %Ecto.Changeset{} = changeset} ->
         {:noreply, assign_changeset(socket, changeset)}
 
-      {:error, {:duplicate_referenced_catalogue, _uuid}} ->
-        {:noreply, put_flash(socket, :error, duplicate_rule_message())}
-
       {:error, :invalid_rule_value} ->
         {:noreply, put_flash(socket, :error, invalid_rule_value_message())}
     end
+  end
+
+  # The success path of `create_item/3`: the item exists and its rules saved.
+  defp finish_create_item(socket, item, mode) do
+    apply_attribute_assignment(socket, item)
+    # The item exists now: a dependency that does not save is reported
+    # on its edit form, like a supplier that does not.
+    dependencies_saved? = match?({:ok, _}, put_dependencies(socket, item))
+
+    {_left, failures} =
+      SupplierDraft.apply(
+        socket.assigns.supplier_draft,
+        item.uuid,
+        [],
+        socket.assigns.all_suppliers,
+        actor_opts(socket)
+      )
+
+    # "Save" (stay) on a new item lands on its edit form — the record
+    # exists now, so staying means continuing to edit it. The original
+    # return_to rides along so the eventual exit still goes home. A
+    # supplier that did not save lands there too, named in the flash:
+    # the staged row itself does not survive the navigation.
+    target =
+      if mode == :stay or failures != [] or not dependencies_saved?,
+        do: Paths.item_edit(item.uuid) <> return_to_suffix(socket),
+        else: redirect_target(socket, item)
+
+    socket =
+      socket
+      |> put_flash(:info, Gettext.gettext(PhoenixKitCatalogue.Gettext, "Item created."))
+      |> put_save_problems(nil, failures)
+
+    socket =
+      if dependencies_saved?,
+        do: socket,
+        else: put_flash(socket, :error, dependency_error_message())
+
+    {:noreply, push_navigate(socket, to: target)}
   end
 
   # After the item's own fields: the staged move, then the staged supplier
@@ -2758,6 +2801,18 @@ defmodule PhoenixKitCatalogue.Web.ItemFormLive do
       "A rule's value must be a number from 0 to 99999999. Nothing was saved."
     )
   end
+
+  defp rules_not_saved_message do
+    Gettext.gettext(
+      PhoenixKitCatalogue.Gettext,
+      "The item saved, but its rules did not. Check the rules and save again."
+    )
+  end
+
+  defp rule_failure_message({:duplicate_referenced_catalogue, _uuid}),
+    do: duplicate_rule_message()
+
+  defp rule_failure_message(_reason), do: rules_not_saved_message()
 
   # The rules are written after the item. A value their changeset refuses is
   # found here, before either: found there, the item had already been saved

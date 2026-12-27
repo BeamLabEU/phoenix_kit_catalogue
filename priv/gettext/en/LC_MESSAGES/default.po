@@ -4135,3 +4135,6 @@ msgstr ""
 
 msgid "A rule's value must be a number from 0 to 99999999. Nothing was saved."
 msgstr "A rule's value must be a number from 0 to 99999999. Nothing was saved."
+
+msgid "The item saved, but its rules did not. Check the rules and save again."
+msgstr "The item saved, but its rules did not. Check the rules and save again."

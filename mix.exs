@@ -98,7 +98,10 @@ defmodule PhoenixKitCatalogue.MixProject do
 
   defp deps do
     [
-      # Floor 3.14.1, the ecosystem-wide minimum. The code itself needs a core
+      # Floor 3.14.1, the ecosystem-wide minimum: every sibling module pins
+      # the same floor, and 3.14.0 itself breaks `mix deps.get` in a host
+      # with credo and no jason line of its own (fixed in 3.14.1), so the
+      # patch floor is .1, not .0. The code itself needs a core
       # whose orphan-file check (since 3.13.0) honours a module's
       # `file_references/0` for a table outside `public` (a host with a
       # schema prefix), so on an older core it could trash the PDF

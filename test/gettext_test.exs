@@ -76,6 +76,9 @@ defmodule PhoenixKitCatalogue.GettextTest do
           {"A rule's value must be a number from 0 to 99999999. Nothing was saved.",
            "Значение правила должно быть числом от 0 до 99999999. Ничего не сохранено.",
            "Reegli väärtus peab olema arv vahemikus 0 kuni 99999999. Midagi ei salvestatud."},
+          {"The item saved, but its rules did not. Check the rules and save again.",
+           "Позиция сохранена, но её правила — нет. Проверьте правила и сохраните снова.",
+           "Toode salvestati, kuid selle reegleid mitte. Kontrollige reegleid ja salvestage uuesti."},
           # The items search mode's strings (Max, 2026-08-29):
           {"Search for", "Что искать", "Mida otsida"},
           {"No items match.", "Нет подходящих позиций.", "Sobivaid tooteid pole."},

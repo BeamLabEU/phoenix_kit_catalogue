@@ -742,8 +742,10 @@ defmodule PhoenixKitCatalogue.Catalogue.PdfLibrary do
   worker died mid-run. The per-upload `enqueue_extraction/1` guard only
   fires at upload time, so without this nothing ever re-drives those rows.
 
-  `pending` rows are always re-enqueued — no live job can exist for them.
-  `extracting` rows are re-enqueued only when older than
+  `pending` rows are re-enqueued unless a live job already covers them
+  (a fresh upload's job sits `available` while its row is still
+  `pending`); the covered ones count as skipped. `extracting` rows are
+  re-enqueued only when older than
   `:stale_after_seconds` (default `900`) so an actively-running
   extraction isn't double-processed. `failed` rows are re-enqueued only
   when they failed because the queue was not running (their stored

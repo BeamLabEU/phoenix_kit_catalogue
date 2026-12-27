@@ -74,7 +74,13 @@ defmodule PhoenixKitCatalogue.Schemas.CatalogueRule do
     |> Item.validate_column_digits(:value)
     |> validate_inclusion(:unit, @units ++ [nil])
     |> foreign_key_constraint(:item_uuid)
-    |> foreign_key_constraint(:referenced_catalogue_uuid)
+    # The inferred name would exceed Postgres's 63-byte identifier limit;
+    # the constraint was created truncated (core's chain named it the same
+    # way), so name it explicitly — otherwise a violation raises out of the
+    # write instead of answering this changeset.
+    |> foreign_key_constraint(:referenced_catalogue_uuid,
+      name: :phoenix_kit_cat_item_catalogue_r_referenced_catalogue_uuid_fkey
+    )
     |> unique_constraint([:item_uuid, :referenced_catalogue_uuid],
       name: :phoenix_kit_cat_item_catalogue_rules_pair_index
     )

@@ -4135,3 +4135,6 @@ msgstr "Affichage des %{shown} premières lignes sur %{total}. Affinez le filtre
 
 msgid "A rule's value must be a number from 0 to 99999999. Nothing was saved."
 msgstr "La valeur d'une règle doit être un nombre compris entre 0 et 99999999. Rien n'a été enregistré."
+
+msgid "The item saved, but its rules did not. Check the rules and save again."
+msgstr "L'article a été enregistré, mais pas ses règles. Vérifiez les règles et enregistrez à nouveau."

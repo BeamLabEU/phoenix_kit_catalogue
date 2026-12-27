@@ -1630,6 +1630,92 @@ defmodule PhoenixKitCatalogue.Web.ItemFormLiveTest do
       assert rule.unit == "flat"
     end
 
+    test "a forged rule unit never enters the working set", %{
+      conn: conn,
+      item: item,
+      kitchen: kitchen,
+      smart: smart
+    } do
+      {:ok, view, _html} = live(conn, edit_item_url(item.uuid))
+      render_click(view, "toggle_catalogue_rule", %{"uuid" => kitchen.uuid})
+
+      render_change(view, "set_catalogue_rule_unit", %{
+        "uuid" => kitchen.uuid,
+        "unit" => "bananas"
+      })
+
+      view
+      |> form("form[action=\"#\"][phx-submit=save]", item: %{"name" => item.name})
+      |> render_submit()
+
+      assert [%{unit: "percent"}] = Catalogue.list_catalogue_rules(item)
+
+      {:ok, view, _html} = live(conn, new_item_url(smart.uuid))
+      render_click(view, "toggle_catalogue_rule", %{"uuid" => kitchen.uuid})
+
+      render_change(view, "set_catalogue_rule_unit", %{
+        "uuid" => kitchen.uuid,
+        "unit" => "bananas"
+      })
+
+      assert {:error, {:live_redirect, %{to: _to}}} =
+               view
+               |> form("form[action=\"#\"][phx-submit=save]", item: %{"name" => "Forged unit"})
+               |> render_submit()
+
+      new_item =
+        Enum.find(Catalogue.list_items_for_catalogue(smart.uuid), &(&1.name == "Forged unit"))
+
+      assert [%{unit: "percent"}] = Catalogue.list_catalogue_rules(new_item)
+    end
+
+    test "a rule set that fails after the create lands on the edit form, not a duplicate", %{
+      conn: conn,
+      smart: smart,
+      kitchen: kitchen
+    } do
+      {:ok, view, _html} = live(conn, new_item_url(smart.uuid))
+      render_click(view, "toggle_catalogue_rule", %{"uuid" => kitchen.uuid})
+
+      # Another admin deletes the referenced catalogue while the form is open.
+      TestRepo.delete!(kitchen)
+
+      assert {:error, {:live_redirect, %{to: to}}} =
+               view
+               |> form("form[action=\"#\"][phx-submit=save]", item: %{"name" => "Orphan rule"})
+               |> render_submit()
+
+      assert [item] =
+               Enum.filter(
+                 Catalogue.list_items_for_catalogue(smart.uuid),
+                 &(&1.name == "Orphan rule")
+               )
+
+      assert to == edit_item_url(item.uuid)
+      assert Catalogue.list_catalogue_rules(item) == []
+    end
+
+    test "a rule set that fails after the update reports it and keeps the item's form", %{
+      conn: conn,
+      item: item,
+      kitchen: kitchen
+    } do
+      {:ok, view, _html} = live(conn, edit_item_url(item.uuid))
+      render_click(view, "toggle_catalogue_rule", %{"uuid" => kitchen.uuid})
+      TestRepo.delete!(kitchen)
+
+      html =
+        view
+        |> form("form[action=\"#\"][phx-submit=save]", item: %{"name" => "Renamed delivery"})
+        |> render_submit()
+
+      assert html =~ "rules did not"
+      assert Process.alive?(view.pid)
+      assert Catalogue.get_item(item.uuid).name == "Renamed delivery"
+      assert Catalogue.list_catalogue_rules(item) == []
+      assert html =~ "Renamed delivery"
+    end
+
     test "clear_catalogue_rules wipes the working set client-side", %{
       conn: conn,
       item: item,

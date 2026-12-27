@@ -4135,3 +4135,6 @@ msgstr "Es werden die ersten %{shown} von %{total} Zeilen angezeigt. Grenzen Sie
 
 msgid "A rule's value must be a number from 0 to 99999999. Nothing was saved."
 msgstr "Der Wert einer Regel muss eine Zahl von 0 bis 99999999 sein. Es wurde nichts gespeichert."
+
+msgid "The item saved, but its rules did not. Check the rules and save again."
+msgstr "Der Artikel wurde gespeichert, seine Regeln jedoch nicht. Bitte Regeln prüfen und erneut speichern."

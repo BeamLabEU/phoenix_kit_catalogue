@@ -139,6 +139,21 @@ defmodule PhoenixKitCatalogue.CatalogueTest do
       assert Catalogue.linked_supplier_uuids(m.uuid) == []
     end
 
+    test "a duplicate link answers a changeset error, not a raise" do
+      m = create_manufacturer()
+      s = create_supplier()
+
+      assert {:ok, _} = Catalogue.link_manufacturer_supplier(m.uuid, s.uuid)
+
+      # The unique index name exceeds Postgres's 63-byte identifier limit
+      # and is declared explicitly on the changeset, so the second link maps
+      # the violation instead of raising Postgrex.Error out of the insert.
+      assert {:error, %Ecto.Changeset{}} =
+               Catalogue.link_manufacturer_supplier(m.uuid, s.uuid)
+
+      assert Catalogue.linked_supplier_uuids(m.uuid) == [s.uuid]
+    end
+
     test "sync_manufacturer_suppliers/2 returns {:ok, :synced}" do
       m = create_manufacturer()
       s1 = create_supplier(%{name: "S1"})
@@ -4066,6 +4081,26 @@ defmodule PhoenixKitCatalogue.CatalogueTest do
                  %{referenced_catalogue_uuid: kitchen.uuid, value: 10, unit: "flat"}
                ])
 
+      assert Catalogue.list_catalogue_rules(delivery) == []
+    end
+
+    test "a rule referencing a gone catalogue answers a changeset error, not a raise" do
+      services = create_catalogue(%{name: "Services", kind: "smart"})
+      kitchen = create_catalogue(%{name: "Kitchen"})
+      delivery = create_item(%{name: "Delivery", catalogue_uuid: services.uuid})
+
+      # The referenced catalogue is deleted between the caller reading the
+      # candidate list and the write — the item form's race. The FK name
+      # exceeds Postgres's 63-byte limit and is declared explicitly on the
+      # changeset, so the violation maps to an error instead of raising.
+      Repo.delete!(kitchen)
+
+      assert {:error, %Ecto.Changeset{} = changeset} =
+               Catalogue.put_catalogue_rules(delivery, [
+                 %{referenced_catalogue_uuid: kitchen.uuid, value: 5, unit: "percent"}
+               ])
+
+      assert Keyword.has_key?(changeset.errors, :referenced_catalogue_uuid)
       assert Catalogue.list_catalogue_rules(delivery) == []
     end
 
