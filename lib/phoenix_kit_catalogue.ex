@@ -28,8 +28,8 @@ defmodule PhoenixKitCatalogue do
 
   ## Structure
 
-  - **Manufacturers** — companies that produce materials/components
-  - **Suppliers** — companies that deliver materials (many-to-many with manufacturers)
+  - **Manufacturers / Suppliers** — CRM companies (see above); the local
+    tables are the fallback for a host without CRM
   - **Catalogues** — top-level groupings (e.g., "Kitchen Furniture", "Plumbing")
   - **Categories** — subdivisions within a catalogue (e.g., "Cabinet Frames", "Doors")
   - **Items** — individual products with SKU, price, unit of measure
