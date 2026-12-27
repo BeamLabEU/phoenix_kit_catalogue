@@ -1677,6 +1677,9 @@ defmodule PhoenixKitCatalogue.Web.ItemFormLiveTest do
       {:ok, view, _html} = live(conn, new_item_url(smart.uuid))
       render_click(view, "toggle_catalogue_rule", %{"uuid" => kitchen.uuid})
 
+      supplier = fixture_supplier()
+      render_change(view, "stage_supplier_add", %{"supplier_add" => supplier.uuid})
+
       # Another admin deletes the referenced catalogue while the form is open.
       TestRepo.delete!(kitchen)
 
@@ -1693,6 +1696,29 @@ defmodule PhoenixKitCatalogue.Web.ItemFormLiveTest do
 
       assert to == edit_item_url(item.uuid)
       assert Catalogue.list_catalogue_rules(item) == []
+      # The rest of what was staged is written: it does not survive the
+      # navigation, and the message speaks of the rules only.
+      assert [%{supplier_uuid: uuid}] = Catalogue.list_supplier_infos_for_item(item.uuid)
+      assert uuid == supplier.uuid
+    end
+
+    test "a save that goes through drops the earlier refusal's message", %{
+      conn: conn,
+      item: item,
+      kitchen: kitchen
+    } do
+      {:ok, view, _html} = live(conn, edit_item_url(item.uuid))
+      render_click(view, "toggle_catalogue_rule", %{"uuid" => kitchen.uuid})
+      save = %{"item" => %{"name" => item.name}, "save_action" => "stay"}
+
+      set = &%{"uuid" => kitchen.uuid, "value" => &1}
+      render_change(view, "set_catalogue_rule_value", set.("-5"))
+      assert render_submit(view, "save", save) =~ "Nothing was saved"
+
+      render_change(view, "set_catalogue_rule_value", set.("5"))
+      html = render_submit(view, "save", save)
+      assert html =~ "Item updated."
+      refute html =~ "Nothing was saved"
     end
 
     test "a rule set that fails after the update reports it and keeps the item's form", %{

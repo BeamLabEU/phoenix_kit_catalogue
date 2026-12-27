@@ -2647,21 +2647,18 @@ defmodule PhoenixKitCatalogue.Web.ItemFormLive do
       # them fresh rather than leaving the new row `:unknown`.
       item = PhoenixKitCatalogue.TranslationStatus.stamp_all_translated(item)
 
-      case maybe_put_rules(socket, item) do
-        {:ok, _rules} ->
-          :ok = Attachments.maybe_rename_pending_folder(socket, item)
-          finish_create_item(socket, item, mode)
+      # The item exists now: a rule set that does not save is reported on
+      # its edit form, like a dependency or a supplier that does not, and
+      # the rest of what was staged is still written. Staying on the new
+      # form would let the next Save create a second item.
+      rules_error =
+        case maybe_put_rules(socket, item) do
+          {:ok, _rules} -> nil
+          {:error, reason} -> rule_failure_message(reason)
+        end
 
-        {:error, reason} ->
-          # The item exists now: a rule set that does not save is reported
-          # on its edit form, like a dependency or a supplier that does
-          # not. Staying on the new form would let the next Save create a
-          # second item.
-          {:noreply,
-           socket
-           |> put_flash(:error, rule_failure_message(reason))
-           |> push_navigate(to: Paths.item_edit(item.uuid) <> return_to_suffix(socket))}
-      end
+      :ok = Attachments.maybe_rename_pending_folder(socket, item)
+      finish_create_item(socket, item, mode, rules_error)
     else
       {:error, %Ecto.Changeset{} = changeset} ->
         {:noreply, assign_changeset(socket, changeset)}
@@ -2671,8 +2668,9 @@ defmodule PhoenixKitCatalogue.Web.ItemFormLive do
     end
   end
 
-  # The success path of `create_item/3`: the item exists and its rules saved.
-  defp finish_create_item(socket, item, mode) do
+  # The item exists; `rules_error` is the message for rules that did not
+  # save, or nil.
+  defp finish_create_item(socket, item, mode, rules_error) do
     apply_attribute_assignment(socket, item)
     # The item exists now: a dependency that does not save is reported
     # on its edit form, like a supplier that does not.
@@ -2693,19 +2691,31 @@ defmodule PhoenixKitCatalogue.Web.ItemFormLive do
     # supplier that did not save lands there too, named in the flash:
     # the staged row itself does not survive the navigation.
     target =
-      if mode == :stay or failures != [] or not dependencies_saved?,
+      if mode == :stay or failures != [] or not dependencies_saved? or rules_error != nil,
         do: Paths.item_edit(item.uuid) <> return_to_suffix(socket),
         else: redirect_target(socket, item)
 
     socket =
       socket
+      # An earlier Save's refusal ("Nothing was saved") is over.
+      |> clear_flash(:error)
       |> put_flash(:info, Gettext.gettext(PhoenixKitCatalogue.Gettext, "Item created."))
       |> put_save_problems(nil, failures)
 
+    # One error flash: the rules' and the dependencies' messages join
+    # whatever the suppliers left in it.
+    errors =
+      Enum.reject(
+        [
+          rules_error,
+          Phoenix.Flash.get(socket.assigns.flash, :error),
+          if(dependencies_saved?, do: nil, else: dependency_error_message())
+        ],
+        &is_nil/1
+      )
+
     socket =
-      if dependencies_saved?,
-        do: socket,
-        else: put_flash(socket, :error, dependency_error_message())
+      if errors == [], do: socket, else: put_flash(socket, :error, Enum.join(errors, " "))
 
     {:noreply, push_navigate(socket, to: target)}
   end
@@ -2732,6 +2742,7 @@ defmodule PhoenixKitCatalogue.Web.ItemFormLive do
 
     socket =
       socket
+      |> clear_flash(:error)
       |> put_flash(:info, Gettext.gettext(PhoenixKitCatalogue.Gettext, "Item updated."))
       |> put_save_problems(move_error, failures)
 

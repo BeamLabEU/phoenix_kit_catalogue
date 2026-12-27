@@ -95,3 +95,16 @@ interleaved two categories at one position.
 `mix precommit` and the whole suite, run as six partitions. New tests cover
 each fix except the comment. Not tested in a browser, and
 not against a host with Oban running outside its testing mode.
+
+## Second pass: the fixes in `f865828d`
+
+Checked against `MISTRAL_REVIEW.md` and the diff. Both declared constraint
+names match the names in the database. Two points fixed in the commit that adds
+this section, both in `web/item_form_live.ex`:
+
+- **BUG - MEDIUM: a new item whose rules failed lost everything else staged.**
+  The save went to the edit form without writing the suppliers, dependencies
+  and attributes or naming the upload folder, and the message named only the
+  rules. They are written now, and every failure is in the one message.
+- **NITPICK: a refusal's message outlived the Save that fixed it.** "Nothing
+  was saved" stayed beside "Item updated."; a successful save clears it.

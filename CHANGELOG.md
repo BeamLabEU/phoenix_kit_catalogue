@@ -54,9 +54,9 @@ No catalogue migration is needed.
   and on a new item a second Save created a duplicate.
 - A smart rule set that cannot be saved after the item was written — the
   referenced catalogue was deleted while the form was open — is reported on
-  the item's edit form instead of breaking the form, and on a new item the
-  save lands on the edit form so the next Save updates rather than
-  duplicates. A forged rule unit no longer reaches the save.
+  the item's edit form instead of breaking the form. On a new item the rest
+  (suppliers, dependencies, files) is still saved, and the save lands on the
+  edit form so the next Save updates rather than duplicates. A forged rule unit no longer reaches the save.
 - A constraint violation on a smart rule's referenced catalogue or on a
   duplicate manufacturer-supplier link answers a changeset error instead of
   raising: both names exceed Postgres's 63-byte identifier limit and are now
