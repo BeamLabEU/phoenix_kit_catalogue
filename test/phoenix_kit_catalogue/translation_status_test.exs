@@ -40,6 +40,16 @@ defmodule PhoenixKitCatalogue.TranslationStatusTest do
       assert TranslationStatus.state(Catalogue.get_item(item.uuid), "fr-FR") == :fresh
     end
 
+    test "stamps a bare-code language (core ships `ru`, `ja`)" do
+      item = create_item(%{name: "Widget"})
+      data = AITranslatable.force_put_language(item.data, "ru", %{"_name" => "Виджет"})
+      {:ok, item} = Catalogue.update_item(item, %{data: data})
+
+      stamped = TranslationStatus.stamp_all_translated(item)
+
+      assert TranslationStatus.state(stamped, "ru") == :fresh
+    end
+
     test "is a no-op for a resource without translations or without the mechanism" do
       item = create_item(%{name: "Plain"})
       assert TranslationStatus.stamp_all_translated(item) == item

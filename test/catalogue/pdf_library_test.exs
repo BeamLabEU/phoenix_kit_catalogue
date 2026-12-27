@@ -15,6 +15,7 @@ defmodule PhoenixKitCatalogue.Catalogue.PdfLibraryTest do
   import ExUnit.CaptureLog
 
   alias Ecto.Adapters.SQL
+  alias Ecto.Adapters.SQL.Sandbox
   alias PhoenixKit.Modules.Storage
   alias PhoenixKitCatalogue.Catalogue
   alias PhoenixKitCatalogue.Catalogue.PdfLibrary
@@ -154,6 +155,54 @@ defmodule PhoenixKitCatalogue.Catalogue.PdfLibraryTest do
     end
   end
 
+  describe "list_pdfs/1 + count_pdfs/1 — filename search in the query" do
+    test "the search narrows the list and the count, case-insensitively" do
+      file = insert_file!()
+      kitchen = insert_pdf!(file, %{original_filename: "Kitchen-2026.pdf"})
+      _bath = insert_pdf!(file, %{original_filename: "bath.pdf"})
+
+      assert [%Pdf{uuid: uuid}] = Catalogue.list_pdfs(search: "kitch")
+      assert uuid == kitchen.uuid
+      assert Catalogue.count_pdfs(search: " KITCH ") == 1
+      assert Catalogue.count_pdfs(search: "") == 2
+    end
+
+    test "% and _ in the search are literal" do
+      file = insert_file!()
+      _plain = insert_pdf!(file, %{original_filename: "price list.pdf"})
+      pct = insert_pdf!(file, %{original_filename: "price_50%.pdf"})
+
+      assert [%Pdf{uuid: uuid}] = Catalogue.list_pdfs(search: "_50%")
+      assert uuid == pct.uuid
+    end
+
+    test "the search reaches past the first page" do
+      file = insert_file!()
+      old = insert_pdf!(file, %{original_filename: "the-oldest.pdf"})
+
+      Repo.update_all(from(p in Pdf, where: p.uuid == ^old.uuid),
+        set: [inserted_at: ~U[2020-01-01 00:00:00Z]]
+      )
+
+      for _ <- 1..3, do: insert_pdf!(file)
+
+      refute Enum.any?(Catalogue.list_pdfs(limit: 3), &(&1.uuid == old.uuid))
+      assert [%Pdf{}] = Catalogue.list_pdfs(limit: 3, search: "oldest")
+    end
+
+    test "pages neither skip nor repeat rows inserted in the same second" do
+      file = insert_file!()
+      for _ <- 1..5, do: insert_pdf!(file)
+
+      Repo.update_all(Pdf, set: [inserted_at: ~U[2026-01-01 00:00:00Z]])
+
+      paged =
+        Enum.flat_map(0..4, fn offset -> Catalogue.list_pdfs(limit: 1, offset: offset) end)
+
+      assert length(Enum.uniq_by(paged, & &1.uuid)) == 5
+    end
+  end
+
   describe "count_pdfs/1" do
     test "counts active by default" do
       file = insert_file!()
@@ -169,6 +218,45 @@ defmodule PhoenixKitCatalogue.Catalogue.PdfLibraryTest do
       _ = insert_pdf!(file, %{status: "trashed", trashed_at: now_truncated()})
 
       assert Catalogue.count_pdfs(status: nil) == 2
+    end
+  end
+
+  describe "the file lock shared by upload and permanent delete" do
+    # A permanent delete counts the file's entries and may trash it; an
+    # upload of the same bytes writes its entry under the same advisory
+    # lock, so neither can land in the middle of the other. Here another
+    # connection holds the lock: the delete waits for it.
+    test "permanently_delete_pdf/2 waits for the file's lock" do
+      file = insert_file!()
+      pdf = insert_pdf!(file)
+      test_pid = self()
+
+      holder =
+        Task.async(fn ->
+          :ok = Sandbox.checkout(Repo)
+
+          Repo.transaction(fn ->
+            Repo.query!("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
+              PdfLibrary.file_lock_key(file)
+            ])
+
+            send(test_pid, :locked)
+
+            receive do
+              :release -> :ok
+            end
+          end)
+        end)
+
+      assert_receive :locked, 5_000
+      deleter = Task.async(fn -> PdfLibrary.permanently_delete_pdf(pdf) end)
+
+      assert Task.yield(deleter, 300) == nil, "the delete did not wait for the lock"
+
+      send(holder.pid, :release)
+      Task.await(holder)
+      assert {:ok, _} = Task.await(deleter, 5_000)
+      assert Catalogue.get_pdf(pdf.uuid) == nil
     end
   end
 
@@ -395,14 +483,46 @@ defmodule PhoenixKitCatalogue.Catalogue.PdfLibraryTest do
 
   describe "PdfLibrary.prune_orphan_page_contents/0" do
     test "removes content rows with no referencing pdf_pages" do
-      now = now_truncated()
+      two_hours_ago = DateTime.add(now_truncated(), -7200, :second)
 
       Repo.insert_all(PdfPageContent, [
-        %{content_hash: String.duplicate("a", 64), text: "orphan", inserted_at: now}
+        %{content_hash: String.duplicate("a", 64), text: "orphan", inserted_at: two_hours_ago}
       ])
 
       assert Catalogue.prune_orphan_pdf_page_contents() == 1
       assert Repo.aggregate(PdfPageContent, :count, :content_hash) == 0
+    end
+
+    # `insert_page/3` writes the content row, then the page row: a fresh
+    # unreferenced row may be an extraction between the two.
+    test "keeps a fresh unreferenced content row" do
+      Repo.insert_all(PdfPageContent, [
+        %{
+          content_hash: String.duplicate("b", 64),
+          text: "in flight",
+          inserted_at: now_truncated()
+        }
+      ])
+
+      assert Catalogue.prune_orphan_pdf_page_contents() == 0
+      assert Repo.aggregate(PdfPageContent, :count, :content_hash) == 1
+    end
+
+    test "a page whose content row is gone is an error tuple, not a raise" do
+      file = insert_file!()
+      _ = insert_pdf!(file)
+
+      assert {:error, %Ecto.Changeset{} = changeset} =
+               %PdfPage{}
+               |> PdfPage.changeset(%{
+                 file_uuid: file,
+                 page_number: 1,
+                 content_hash: String.duplicate("c", 64),
+                 inserted_at: now_truncated()
+               })
+               |> Repo.insert()
+
+      assert %{content_hash: [_]} = errors_on(changeset)
     end
 
     test "keeps content rows that any pdf_pages row references" do
@@ -528,6 +648,28 @@ defmodule PhoenixKitCatalogue.Catalogue.PdfLibraryTest do
       # Oban is unavailable in this env, so each enqueue takes the
       # graceful-fallback path and counts as `failed` (not `requeued`) —
       # the point of this test is the *selection*: 2 rows picked up.
+      capture_log(fn ->
+        assert {:ok, %{requeued: 0, skipped: 0, failed: 2}} =
+                 PdfLibrary.requeue_stuck_extractions()
+      end)
+    end
+
+    test "picks up a row that failed because the queue was not running" do
+      # The message the queue guard stores today, and the one stored before
+      # it named Retry.
+      for message <- [
+            "PDF text extraction did not start: the :catalogue_pdf Oban queue is not running in this app. Add `catalogue_pdf` to your Oban `queues:` config (or run `mix phoenix_kit.update`), then click Retry (or Retry stuck in the PDF library).",
+            "PDF text extraction did not start: the :catalogue_pdf Oban queue is not running in this app. Add `catalogue_pdf` to your Oban `queues:` config (or run `mix phoenix_kit.update`), then re-upload."
+          ] do
+        file_uuid = insert_file!()
+        _ = insert_pdf!(file_uuid)
+        _ = insert_extraction!(file_uuid, %{extraction_status: "failed", error_message: message})
+      end
+
+      other = insert_file!()
+      _ = insert_pdf!(other)
+      _ = insert_extraction!(other, %{extraction_status: "failed", error_message: "corrupt PDF"})
+
       capture_log(fn ->
         assert {:ok, %{requeued: 0, skipped: 0, failed: 2}} =
                  PdfLibrary.requeue_stuck_extractions()
@@ -784,6 +926,45 @@ defmodule PhoenixKitCatalogue.Catalogue.PdfLibraryTest do
 
       assert pdf.file_uuid != private
       assert Storage.get_file(pdf.file_uuid).library_uuid != library.uuid
+    end
+
+    # The entry is written under the file's lock, the one a permanent delete
+    # takes around its count-and-trash: another connection holds it here.
+    test "the upload writes its entry only once it holds the file's lock", ctx do
+      user_uuid = ensure_user_uuid()
+      mine = insert_file!(user_uuid: user_uuid, file_checksum: ctx.checksum)
+      test_pid = self()
+
+      holder =
+        Task.async(fn ->
+          :ok = Sandbox.checkout(Repo)
+
+          Repo.transaction(fn ->
+            Repo.query!("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
+              PdfLibrary.file_lock_key(mine)
+            ])
+
+            send(test_pid, :locked)
+
+            receive do
+              :release -> :ok
+            end
+          end)
+        end)
+
+      assert_receive :locked, 5_000
+
+      uploader =
+        Task.async(fn ->
+          PdfLibrary.create_pdf_from_upload(ctx.tmp, "locked.pdf", actor_uuid: user_uuid)
+        end)
+
+      assert Task.yield(uploader, 300) == nil, "the upload did not wait for the lock"
+
+      send(holder.pid, :release)
+      Task.await(holder)
+      assert {:ok, pdf} = Task.await(uploader, 5_000)
+      assert pdf.file_uuid == mine
     end
 
     test "a second upload reuses the file the library already holds", ctx do

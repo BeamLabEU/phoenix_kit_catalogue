@@ -26,6 +26,7 @@ defmodule PhoenixKitCatalogue.Web.TranslationsLiveTest do
   alias PhoenixKitCatalogue.AITranslatable
   alias PhoenixKitCatalogue.Catalogue
   alias PhoenixKitCatalogue.TranslationStatus
+  alias PhoenixKitCatalogue.Web.Settings, as: SweepSettings
 
   @base "/en/admin/catalogues/translations"
   @lang "fr-FR"
@@ -105,6 +106,25 @@ defmodule PhoenixKitCatalogue.Web.TranslationsLiveTest do
       for ev <- ~w(bulk_translate_missing bulk_retranslate_stale translate stamp_fresh) do
         refute html =~ ~r/phx-click="#{ev}"(?:(?!phx-disable-with)[^>])*>/s, ev
       end
+    end
+
+    # The table renders up to a cap; the counts and the bulk actions read
+    # every row. Past the cap the page says how many it leaves out (it used
+    # to cap the list the counts and "Queue all" were built from, silently).
+    test "past the display cap the table says so and the counts cover every row", %{
+      conn: conn
+    } do
+      Application.put_env(:phoenix_kit_catalogue, :translations_display_cap, 1)
+      on_exit(fn -> Application.delete_env(:phoenix_kit_catalogue, :translations_display_cap) end)
+
+      for name <- ["Cap A", "Cap B", "Cap C"], do: create_item!(name)
+
+      {:ok, view, _html} = live(conn, @base <> "?type=item&lang=#{@lang}&q=Cap")
+
+      assert has_element?(view, "#translations-truncated", "Showing the first 1 of 3 rows")
+
+      render_click(view, "bulk_translate_missing", %{})
+      assert length(translate_worker_jobs()) == 3
     end
 
     test "lists an item as missing for the selected language", %{conn: conn} do
@@ -202,6 +222,32 @@ defmodule PhoenixKitCatalogue.Web.TranslationsLiveTest do
       assert length(jobs) == 1
       assert [%{args: %{"resource_type" => "catalogue_item", "resource_uuid" => uuid}}] = jobs
       assert uuid == item.uuid
+    end
+
+    test "a second bulk click queues the next batch, and another page's jobs count as already queued",
+         %{conn: conn} do
+      SweepSettings.update_sweep_max_per_run(2)
+      on_exit(fn -> SweepSettings.update_sweep_max_per_run(200) end)
+
+      for name <- ~w(Alpha Beta Gamma), do: create_item!(name)
+
+      {:ok, view, _html} = live(conn, @base <> "?type=item&lang=#{@lang}")
+      button = "button[phx-click='bulk_translate_missing']"
+
+      view |> element(button) |> render_click()
+      assert length(translate_worker_jobs()) == 2
+
+      html = view |> element(button) |> render_click()
+      assert length(translate_worker_jobs()) == 3
+      assert html =~ "Queued 1 translation."
+
+      # A second page knows nothing of these jobs: each answers a conflict.
+      {:ok, other, _html} = live(conn, @base <> "?type=item&lang=#{@lang}")
+      html = other |> element(button) |> render_click()
+
+      assert length(translate_worker_jobs()) == 3
+      assert html =~ "3 rows were already queued."
+      refute html =~ "Queued"
     end
 
     test "a crafted phx-value-type does not crash the LiveView", %{conn: conn} do

@@ -204,6 +204,40 @@ defmodule PhoenixKitCatalogue.Web.ImportLivePro100Test do
       assert length(Catalogue.list_items_for_catalogue(cat.uuid)) - before == created
     end
 
+    test "a matched item deleted for good after the preview is reported, not applied",
+         %{conn: conn, catalogue: cat, item: item} do
+      {:ok, view, _html} = live(conn, @import_url)
+
+      render_change(view, "validate_upload", %{
+        "catalogue" => cat.uuid,
+        "source" => "pro100",
+        "format" => "furniture"
+      })
+
+      txt = furniture_file([{item.name, "9", "250.00"}])
+      file = build_file_input(view, "export.txt", "text/plain", txt)
+      render_upload(file, "export.txt")
+
+      render_submit(view, "parse_file", %{
+        "catalogue" => cat.uuid,
+        "source" => "pro100",
+        "format" => "furniture"
+      })
+
+      {:ok, _} = Catalogue.permanently_delete_item(Catalogue.get_item!(item.uuid))
+
+      render_click(view, "apply_pro100", %{})
+
+      assigns = :sys.get_state(view.pid).socket.assigns
+      assert assigns.step == :report
+      assert assigns.report.updated == 0
+
+      assert Enum.any?(
+               assigns.report.skipped,
+               &(&1[:reason] == :error and &1[:message] == "This item no longer exists.")
+             )
+    end
+
     test "apply_pro100 preserves a photo attached between plan build and Apply",
          %{conn: conn, catalogue: cat, item: item} do
       {:ok, view, _html} = live(conn, @import_url)

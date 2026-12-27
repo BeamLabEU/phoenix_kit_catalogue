@@ -2681,6 +2681,15 @@ defmodule PhoenixKitCatalogue.Web.CataloguesLive do
              |> put_flash(:error, Errors.message(:not_in_trash))
              |> load_data(:index)}
 
+          # A smart item's rule still names it: say so, or every retry
+          # fails the same way without a reason.
+          {:error, {:referenced_by_smart_items, _count} = reason} ->
+            {:noreply,
+             socket
+             |> assign(:confirm_delete, nil)
+             |> put_flash(:error, Errors.message(reason))
+             |> load_data(:index)}
+
           {:error, reason} ->
             log_operation_error(socket, "permanently_delete_catalogue", %{
               entity_type: "catalogue",

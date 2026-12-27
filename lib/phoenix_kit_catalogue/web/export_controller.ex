@@ -3,7 +3,8 @@ defmodule PhoenixKitCatalogue.Web.ExportController do
   Stateless controller for the catalogue export download.
 
   Receives `destination`, `format`, `catalogue_uuids[]`, and an optional
-  `prefix_catalogue` flag as query params, builds the export in memory via
+  `prefix_catalogue` flag (posted by the export page, or as query params),
+  builds the export in memory via
   `PhoenixKitCatalogue.Export.build/1`, and streams the result as an attachment.
   Nothing is written to disk.
   """

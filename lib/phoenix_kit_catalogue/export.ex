@@ -59,8 +59,8 @@ defmodule PhoenixKitCatalogue.Export do
   Lists non-deleted items for export across one or more catalogues.
 
   Returns all active items where `catalogue_uuid in ^catalogue_uuids` and
-  `status != "deleted"`, ordered by catalogue, then category position, then
-  item position, then name. The `:catalogue` and `:category` associations are
+  `status != "deleted"`, ordered by catalogue, then category position (a
+  category's items kept together), then item position, then name. The `:catalogue` and `:category` associations are
   preloaded on every item.
 
   Returns `[]` when `catalogue_uuids` is empty.
@@ -76,9 +76,12 @@ defmodule PhoenixKitCatalogue.Export do
         where:
           i.catalogue_uuid in ^catalogue_uuids and
             i.status != "deleted",
+        # Category positions restart under every parent, so the category
+        # itself breaks a tie and keeps its items together.
         order_by: [
           asc: i.catalogue_uuid,
           asc_nulls_last: c.position,
+          asc: c.uuid,
           asc: i.position,
           asc: i.name
         ],

@@ -635,6 +635,29 @@ defmodule PhoenixKitCatalogue.Web.CataloguesLiveTest do
       assert Catalogue.get_catalogue(catalogue.uuid) == nil
     end
 
+    test "delete forever says why when a smart item's rule still names the catalogue",
+         %{conn: conn} do
+      services = fixture_catalogue(%{name: "Services", kind: "smart"})
+      kitchen = fixture_catalogue(%{name: "Kitchen"})
+      delivery = fixture_item(%{name: "Delivery", catalogue_uuid: services.uuid})
+
+      {:ok, _} =
+        Catalogue.put_catalogue_rules(delivery, [
+          %{referenced_catalogue_uuid: kitchen.uuid, value: 5, unit: "percent"}
+        ])
+
+      Catalogue.trash_catalogue(kitchen)
+
+      {:ok, view, _html} = live(conn, @base)
+      _ = render_click(view, "switch_catalogue_view", %{"mode" => "deleted"})
+      render_click(view, "show_delete_confirm", %{"uuid" => kitchen.uuid, "type" => "catalogue"})
+      html = render_click(view, "permanently_delete_catalogue", %{})
+
+      assert html =~ "smart items still reference this catalogue"
+      refute html =~ "Failed to delete catalogue."
+      assert Catalogue.get_catalogue(kitchen.uuid)
+    end
+
     test "delete forever refuses a catalogue restored after its dialog opened", %{conn: conn} do
       # Deleting forever belongs to the trash. A dialog left open while
       # someone restores the catalogue (another tab, another admin) must

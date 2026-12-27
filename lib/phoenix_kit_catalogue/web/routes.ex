@@ -2,7 +2,8 @@ defmodule PhoenixKitCatalogue.Web.Routes do
   @moduledoc """
   Route module for PhoenixKit Catalogue admin routes.
 
-  Injects the stateless export-download GET route into the host app's
+  Injects the stateless export-download routes (POST from the export page,
+  GET for links already handed out) into the host app's
   router via the `route_module/0` callback on `PhoenixKit.Module`, and the
   GET routes that send the module's old addresses — `/admin/catalogue`,
   anything under it, and `/admin/settings/catalogue` — on to the current
@@ -14,6 +15,16 @@ defmodule PhoenixKitCatalogue.Web.Routes do
   def admin_locale_routes do
     quote do
       get(
+        "/admin/catalogues/export/download",
+        PhoenixKitCatalogue.Web.ExportController,
+        :download,
+        as: :catalogue_export_download_locale
+      )
+
+      # The export page posts its selection: every picked uuid in a query
+      # string broke the request line past ~140 catalogues. The GET stays
+      # for links already handed out.
+      post(
         "/admin/catalogues/export/download",
         PhoenixKitCatalogue.Web.ExportController,
         :download,
@@ -41,6 +52,16 @@ defmodule PhoenixKitCatalogue.Web.Routes do
   def admin_routes do
     quote do
       get(
+        "/admin/catalogues/export/download",
+        PhoenixKitCatalogue.Web.ExportController,
+        :download,
+        as: :catalogue_export_download
+      )
+
+      # The export page posts its selection: every picked uuid in a query
+      # string broke the request line past ~140 catalogues. The GET stays
+      # for links already handed out.
+      post(
         "/admin/catalogues/export/download",
         PhoenixKitCatalogue.Web.ExportController,
         :download,

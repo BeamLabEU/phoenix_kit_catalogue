@@ -48,6 +48,7 @@ defmodule PhoenixKitCatalogue.Workers.TranslationSweepWorkerTest do
         enabled: true
       })
 
+    {:ok, _} = PhoenixKit.Settings.update_boolean_setting("catalogue_enabled", true)
     SweepSettings.update_sweep_enabled(false)
     SweepSettings.update_sweep_langs([@lang])
     SweepSettings.update_sweep_max_per_run(200)
@@ -60,6 +61,7 @@ defmodule PhoenixKitCatalogue.Workers.TranslationSweepWorkerTest do
     # the same reason `TranslationStatusTest`'s `entities_enabled` setup
     # resets on exit.
     on_exit(fn ->
+      PhoenixKit.Settings.update_boolean_setting("catalogue_enabled", false)
       Languages.disable_system()
       PhoenixKitAI.disable_system()
       SweepSettings.update_sweep_enabled(false)
@@ -202,6 +204,16 @@ defmodule PhoenixKitCatalogue.Workers.TranslationSweepWorkerTest do
       assert Enum.all?(translate_worker_jobs(), &(&1.args["target_lang"] == @lang))
     end
 
+    test "enqueues nothing while the Catalogues module is disabled" do
+      SweepSettings.update_sweep_enabled(true)
+      create_item!("Alpha")
+      {:ok, _} = PhoenixKit.Settings.update_boolean_setting("catalogue_enabled", false)
+
+      assert :ok = TranslationSweepWorker.perform(%Oban.Job{})
+      assert translate_worker_jobs() == []
+      assert {:module_disabled, _} = TranslationSweepWorker.run_manual_tick()
+    end
+
     test "caps the number of jobs enqueued in one tick" do
       SweepSettings.update_sweep_enabled(true)
       SweepSettings.update_sweep_max_per_run(1)
@@ -277,6 +289,15 @@ defmodule PhoenixKitCatalogue.Workers.TranslationSweepWorkerTest do
     test "seeds no chain while the sweep has never been enabled" do
       assert TranslationSweepWorker.ensure_scheduled_if_enabled() == :skipped
       assert sweep_worker_jobs() == []
+    end
+
+    test "seeds no chain while the Catalogues module is disabled" do
+      # Turning the sweep on starts its own chain; the boot seed is the
+      # question here.
+      SweepSettings.update_sweep_enabled(true)
+      {:ok, _} = PhoenixKit.Settings.update_boolean_setting("catalogue_enabled", false)
+
+      assert TranslationSweepWorker.ensure_scheduled_if_enabled() == :skipped
     end
 
     test "seeds the chain once the sweep is enabled" do

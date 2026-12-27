@@ -3,7 +3,7 @@ defmodule PhoenixKitCatalogue.Web.ExportLive do
   Export tab LiveView.
 
   Lets the user select a destination, one or more catalogues, and a format,
-  then download the generated file in-memory via a stateless controller GET.
+  then download the generated file in-memory via a stateless controller (a POST of the selection).
   """
 
   use Phoenix.LiveView
@@ -170,13 +170,32 @@ defmodule PhoenixKitCatalogue.Web.ExportLive do
             </div>
           </form>
 
-          <%!-- Export button — plain <a> so the browser triggers a file download --%>
-          <% url = download_url(assigns) %>
-          <%= if url do %>
-            <a href={url} class="btn btn-primary w-fit">
-              <.icon name="hero-arrow-down-tray" class="w-4 h-4" />
-              {Gettext.gettext(PhoenixKitCatalogue.Gettext, "Export")}
-            </a>
+          <%!-- Export button — a native POST (not phx-submit) so the browser
+               downloads the file; the selection goes in the body, which a
+               query string of every uuid outgrew past ~140 catalogues. --%>
+          <% download = download_params(assigns) %>
+          <%= if download do %>
+            <.form
+              for={%{}}
+              as={:download}
+              id="export-download-form"
+              action={Paths.export_download_action()}
+              method="post"
+            >
+              <input type="hidden" name="destination" value={download.destination} />
+              <input type="hidden" name="format" value={download.format} />
+              <input :if={download.prefix_catalogue} type="hidden" name="prefix_catalogue" value="true" />
+              <input
+                :for={uuid <- download.catalogue_uuids}
+                type="hidden"
+                name="catalogue_uuids[]"
+                value={uuid}
+              />
+              <button type="submit" class="btn btn-primary w-fit">
+                <.icon name="hero-arrow-down-tray" class="w-4 h-4" />
+                {Gettext.gettext(PhoenixKitCatalogue.Gettext, "Export")}
+              </button>
+            </.form>
           <% else %>
             <button class="btn btn-primary w-fit btn-disabled" disabled>
               <.icon name="hero-arrow-down-tray" class="w-4 h-4" />
@@ -193,22 +212,22 @@ defmodule PhoenixKitCatalogue.Web.ExportLive do
   # Helpers
   # ---------------------------------------------------------------------------
 
-  defp download_url(%{
+  defp download_params(%{
          selected_catalogue_uuids: [_ | _] = uuids,
          selected_destination: destination,
          selected_format: format,
          selected_prefix_catalogue: prefix?
        })
        when not is_nil(destination) and not is_nil(format) do
-    Paths.export_download(%{
+    %{
       destination: Atom.to_string(destination.key()),
-      format: format,
+      format: to_string(format),
       catalogue_uuids: uuids,
-      prefix_catalogue: prefix?
-    })
+      prefix_catalogue: prefix? in [true, "true", "on", "1"]
+    }
   end
 
-  defp download_url(_), do: nil
+  defp download_params(_), do: nil
 
   defp apply_form_params(socket, params) do
     destination_key = Map.get(params, "destination")

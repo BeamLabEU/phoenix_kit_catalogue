@@ -46,5 +46,10 @@ defmodule PhoenixKitCatalogue.Schemas.PdfPage do
     |> unique_constraint([:file_uuid, :page_number],
       name: :phoenix_kit_cat_pdf_pages_pkey
     )
+    # A content row pruned between its insert and this one is an error
+    # the extractor counts per page, not a raise out of the job.
+    |> foreign_key_constraint(:content_hash,
+      name: :phoenix_kit_cat_pdf_pages_content_hash_fkey
+    )
   end
 end

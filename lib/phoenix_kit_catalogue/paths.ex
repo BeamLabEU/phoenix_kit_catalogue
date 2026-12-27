@@ -45,6 +45,13 @@ defmodule PhoenixKitCatalogue.Paths do
   def export, do: Routes.path("#{@base}/export")
 
   @doc """
+  The export download's address with no query: the export page posts its
+  selection there (a query of every picked uuid outgrew the request line).
+  """
+  @spec export_download_action() :: String.t()
+  def export_download_action, do: Routes.path("#{@base}/export/download")
+
+  @doc """
   Returns the download URL for a catalogue export.
 
   `params` is a map with required keys `:destination`, `:format`, and
