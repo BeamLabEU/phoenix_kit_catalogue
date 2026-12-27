@@ -59,7 +59,14 @@ defmodule PhoenixKitCatalogue.Catalogue.PdfLibrary do
   # Stored on the extraction row (and shown by PdfDetailLive + the
   # activity feed) when we deliberately refuse to enqueue because the
   # job could never run. Actionable on purpose.
-  @queue_unavailable_message "PDF text extraction did not start: the :catalogue_pdf Oban queue is not running in this app. Add `catalogue_pdf` to your Oban `queues:` config (or run `mix phoenix_kit.update`), then re-upload."
+  @queue_unavailable_message "PDF text extraction did not start: the :catalogue_pdf Oban queue is not running in this app. Add `catalogue_pdf` to your Oban `queues:` config (or run `mix phoenix_kit.update`), then click Retry (or Retry stuck in the PDF library)."
+  # What rows marked before the message named Retry carry. A re-upload
+  # reuses the failed extraction, so only Retry ever recovered them.
+  @old_queue_unavailable_message "PDF text extraction did not start: the :catalogue_pdf Oban queue is not running in this app. Add `catalogue_pdf` to your Oban `queues:` config (or run `mix phoenix_kit.update`), then re-upload."
+
+  # How old an unreferenced page-content row must be before the prune
+  # removes it (see `prune_orphan_page_contents/0`).
+  @orphan_content_grace_seconds 3600
 
   # Content search ignores queries shorter than this (see
   # `search_pdf_contents/2`).
@@ -82,7 +89,11 @@ defmodule PhoenixKitCatalogue.Catalogue.PdfLibrary do
 
     * `:status` — filter to a status string (`"active"` / `"trashed"`).
       Pass `nil` to include all. Defaults to `"active"`.
+    * `:search` — a filename fragment (case-insensitive); blank = all
     * `:limit` (default 100), `:offset` (default 0)
+
+  Ties on `inserted_at` are broken by uuid, so paging with `:offset`
+  neither skips nor repeats a row.
   """
   @spec list_pdfs(keyword()) :: [Pdf.t()]
   def list_pdfs(opts \\ []) do
@@ -92,23 +103,40 @@ defmodule PhoenixKitCatalogue.Catalogue.PdfLibrary do
 
     Pdf
     |> by_status(status)
-    |> order_by([p], desc: p.inserted_at)
+    |> by_filename(Keyword.get(opts, :search))
+    |> order_by([p], desc: p.inserted_at, desc: p.uuid)
     |> limit(^limit)
     |> offset(^offset)
     |> repo().all()
     |> repo().preload(:extraction)
   end
 
-  @doc "Returns the total PDF count, matching the optional status filter."
+  @doc "Returns the total PDF count, matching the optional status and `:search` filters."
   @spec count_pdfs(keyword()) :: non_neg_integer()
   def count_pdfs(opts \\ []) do
     status = Keyword.get(opts, :status, "active")
 
     Pdf
     |> by_status(status)
+    |> by_filename(Keyword.get(opts, :search))
     |> select([p], count(p.uuid))
     |> repo().one()
   end
+
+  # The filename search runs in the query, so it reaches every PDF and not
+  # only the page on screen. `%`, `_` and a backslash in the needle are literal.
+  defp by_filename(query, search) when is_binary(search) do
+    case String.trim(search) do
+      "" ->
+        query
+
+      needle ->
+        pattern = "%" <> String.replace(needle, ~r/[\\%_]/, "\\\\\\0") <> "%"
+        where(query, [p], ilike(p.original_filename, ^pattern))
+    end
+  end
+
+  defp by_filename(query, _search), do: query
 
   defp by_status(query, nil), do: query
   defp by_status(query, status), do: where(query, [p], p.status == ^status)
@@ -183,10 +211,16 @@ defmodule PhoenixKitCatalogue.Catalogue.PdfLibrary do
 
     case File.stat(tmp_path) do
       {:ok, %File.Stat{size: byte_size}} ->
+        # The bytes are stored (disk / S3) outside any lock; the library
+        # entry is written under the file's lock (`with_file_lock/2`), which
+        # `permanently_delete_pdf/2` takes too. Without it a delete could
+        # count no entries and trash the file between this upload choosing
+        # the file and inserting its entry, leaving the entry on a file
+        # core's prune then removes.
         with {:ok, file, dedup_kind} <-
                store_via_core(tmp_path, original_filename, byte_size, actor_uuid),
-             {:ok, _extraction} <- ensure_extraction(file.uuid),
-             {:ok, pdf} <- insert_pdf_row(file, original_filename, byte_size, dedup_kind, opts) do
+             {:ok, pdf} <-
+               locked_library_entry(file, dedup_kind, original_filename, byte_size, opts) do
           PubSub.broadcast(:pdf, pdf.uuid)
           {:ok, pdf}
         end
@@ -194,6 +228,51 @@ defmodule PhoenixKitCatalogue.Catalogue.PdfLibrary do
       {:error, posix} ->
         {:error, {:tmp_file_missing, posix}}
     end
+  end
+
+  defp locked_library_entry(file, dedup_kind, original_filename, byte_size, opts) do
+    with_file_lock(file.uuid, fn ->
+      add_library_entry(file, dedup_kind, original_filename, byte_size, opts)
+    end)
+  end
+
+  # Under the file's lock: the file is read again, since a delete holding
+  # the lock before us may have handed it to the trash; it comes back the
+  # way the uploader's own trashed copy does (`revive_trashed_file/2`).
+  defp add_library_entry(file, dedup_kind, original_filename, byte_size, opts) do
+    with {:ok, file, dedup_kind} <- live_file(file, dedup_kind, opts[:actor_uuid]),
+         {:ok, _extraction} <- ensure_extraction(file.uuid) do
+      insert_pdf_row(file, original_filename, byte_size, dedup_kind, opts)
+    end
+  end
+
+  defp live_file(file, dedup_kind, actor_uuid) do
+    case Storage.get_file(file.uuid) do
+      %{status: "trashed"} = trashed -> revive_trashed_file(trashed, actor_uuid)
+      %{} -> {:ok, file, dedup_kind}
+      nil -> {:error, {:storage_failed, :file_gone}}
+    end
+  end
+
+  @doc false
+  # The advisory-lock key of a file's library entries: upload and permanent
+  # delete both run their entry writes under it (`with_file_lock/2`).
+  @spec file_lock_key(Ecto.UUID.t()) :: String.t()
+  def file_lock_key(file_uuid), do: "phoenix_kit_catalogue:pdf_file:" <> file_uuid
+
+  # Runs `fun` in a transaction holding the file's advisory lock until it
+  # commits; `fun` answers `{:ok, value}` or `{:error, reason}`.
+  defp with_file_lock(file_uuid, fun) do
+    repo().transaction(fn ->
+      repo().query!("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
+        file_lock_key(file_uuid)
+      ])
+
+      case fun.() do
+        {:ok, value} -> value
+        {:error, reason} -> repo().rollback(reason)
+      end
+    end)
   end
 
   # Content dedup across uploaders: hash the tmp file ourselves and reuse
@@ -495,28 +574,20 @@ defmodule PhoenixKitCatalogue.Catalogue.PdfLibrary do
   def permanently_delete_pdf(%Pdf{} = pdf, opts \\ []) do
     file_uuid = pdf.file_uuid
 
-    # Wrap the delete + refcount-then-handoff sequence in a serializable
-    # transaction so a concurrent `create_pdf_from_upload` for the same
-    # `file_uuid` can't slip a new row in between the refcount check
-    # (returns 0) and `Storage.trash_file/1` — which would otherwise
-    # leave the new upload's reference orphaned by core's prune. Postgres
-    # SERIALIZABLE detects the read-write conflict and aborts one of
-    # the racing transactions; the loser surfaces as `40001` and the
-    # caller can retry.
+    # The delete + refcount-then-handoff run under the file's lock, which
+    # an upload of the same file takes to write its entry
+    # (`create_pdf_from_upload/3`): a new entry can't slip in between the
+    # count (0) and `Storage.trash_file/1`, which would leave it on a file
+    # core's prune then deletes. (A serializable transaction did not cover
+    # it: the upload's insert ran outside any transaction, and its
+    # serialization failure raised rather than answering `{:error, _}`.)
     txn =
-      repo().transaction(
-        fn ->
-          case repo().delete(pdf) do
-            {:ok, deleted} ->
-              maybe_handoff_underlying_file(file_uuid)
-              deleted
-
-            {:error, changeset} ->
-              repo().rollback(changeset)
-          end
-        end,
-        isolation: :serializable
-      )
+      with_file_lock(file_uuid, fn ->
+        with {:ok, deleted} <- repo().delete(pdf) do
+          maybe_handoff_underlying_file(file_uuid)
+          {:ok, deleted}
+        end
+      end)
 
     case txn do
       {:ok, deleted} ->
@@ -539,9 +610,6 @@ defmodule PhoenixKitCatalogue.Catalogue.PdfLibrary do
 
         PubSub.broadcast(:pdf, deleted.uuid)
         {:ok, deleted}
-
-      {:error, %Postgrex.Error{postgres: %{code: :serialization_failure}}} ->
-        {:error, :serialization_conflict}
 
       {:error, _} = err ->
         err
@@ -672,7 +740,10 @@ defmodule PhoenixKitCatalogue.Catalogue.PdfLibrary do
   `pending` rows are always re-enqueued — no live job can exist for them.
   `extracting` rows are re-enqueued only when older than
   `:stale_after_seconds` (default `900`) so an actively-running
-  extraction isn't double-processed.
+  extraction isn't double-processed. `failed` rows are re-enqueued only
+  when they failed because the queue was not running (their stored
+  message says so), which is the case the message tells the operator to
+  recover from here.
 
   Returns `{:ok, %{requeued: n, skipped: s, failed: m}}`:
 
@@ -720,7 +791,9 @@ defmodule PhoenixKitCatalogue.Catalogue.PdfLibrary do
         from(e in PdfExtraction,
           where:
             e.extraction_status == "pending" or
-              (e.extraction_status == "extracting" and e.updated_at < ^cutoff),
+              (e.extraction_status == "extracting" and e.updated_at < ^cutoff) or
+              (e.extraction_status == "failed" and
+                 e.error_message in ^[@queue_unavailable_message, @old_queue_unavailable_message]),
           select: e.file_uuid,
           limit: ^limit
         )
@@ -1435,8 +1508,10 @@ defmodule PhoenixKitCatalogue.Catalogue.PdfLibrary do
 
   @doc """
   Removes `phoenix_kit_cat_pdf_page_contents` rows that no
-  `phoenix_kit_cat_pdf_pages` row references anymore. Safe to call
-  any time.
+  `phoenix_kit_cat_pdf_pages` row references anymore and that are older
+  than an hour. Safe to call any time: `insert_page/3` writes a content
+  row and then the page row pointing at it, and a content row younger
+  than that may be the first half of an extraction still running.
 
   Returns the number of rows removed. Suitable for wiring to a daily
   Oban cron once the corpus is large enough to care.
@@ -1445,9 +1520,16 @@ defmodule PhoenixKitCatalogue.Catalogue.PdfLibrary do
   def prune_orphan_page_contents do
     referenced = from(p in PdfPage, select: p.content_hash, distinct: true)
 
+    cutoff =
+      DateTime.utc_now()
+      |> DateTime.add(-@orphan_content_grace_seconds, :second)
+      |> DateTime.truncate(:second)
+
     {count, _} =
       repo().delete_all(
-        from(c in PdfPageContent, where: c.content_hash not in subquery(referenced))
+        from(c in PdfPageContent,
+          where: c.content_hash not in subquery(referenced) and c.inserted_at < ^cutoff
+        )
       )
 
     count

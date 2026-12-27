@@ -21,8 +21,9 @@ defmodule PhoenixKitCatalogue.Workers.TranslationSweepWorker do
       at once (the engine's `max_in_flight`; a tick tops up to it rather
       than adding that many again while earlier ones still run).
 
+  A tick does nothing while the Catalogues module is disabled.
   `ensure_scheduled_if_enabled/0` seeds the first tick at boot only when
-  the sweep is on, so a host that never opts in gets no ticking job;
+  the module and the sweep are on, so a host that never opts in gets no ticking job;
   turning it on (`Web.Settings.update_sweep_enabled/1`) starts the chain,
   and saving a new interval reschedules it.
   """
@@ -72,10 +73,12 @@ defmodule PhoenixKitCatalogue.Workers.TranslationSweepWorker do
   @spec ensure_scheduled() :: {:ok, Oban.Job.t()} | {:error, term()}
   def ensure_scheduled, do: TranslationSweep.ensure_scheduled(__MODULE__)
 
-  @doc "`ensure_scheduled/0` only when the sweep is on — the boot-time seed."
+  @doc "`ensure_scheduled/0` only when the module and the sweep are on — the boot-time seed."
   @spec ensure_scheduled_if_enabled() :: {:ok, Oban.Job.t()} | {:error, term()} | :skipped
   def ensure_scheduled_if_enabled do
-    if SweepSettings.sweep_enabled?(), do: ensure_scheduled(), else: :skipped
+    if PhoenixKitCatalogue.enabled?() and SweepSettings.sweep_enabled?(),
+      do: ensure_scheduled(),
+      else: :skipped
   end
 
   @doc "Moves the waiting tick to the current interval, or starts one (after a settings save)."
@@ -104,6 +107,14 @@ defmodule PhoenixKitCatalogue.Workers.TranslationSweepWorker do
       max_in_flight: SweepSettings.sweep_max_per_run(),
       source_language: Multilang.primary_language()
     }
+  end
+
+  # The sweep's switch lives on the module's settings page, which a
+  # disabled module cannot open, so disabling the module stops the ticks
+  # (and the paid jobs they enqueue) as well.
+  @impl TranslationSweep
+  def sweep_ready(_trigger) do
+    if PhoenixKitCatalogue.enabled?(), do: :ok, else: {:stop, :module_disabled}
   end
 
   @impl TranslationSweep
