@@ -25,6 +25,8 @@ defmodule PhoenixKitCatalogue.EdgeCasesTest do
 
     test "leaves regular characters untouched" do
       assert Helpers.sanitize_like("normal text") == "normal text"
+      # Postgres refuses a NUL byte in any text.
+      assert Helpers.sanitize_like("a\0b") == "ab"
       assert Helpers.sanitize_like("") == ""
     end
   end

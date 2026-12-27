@@ -44,6 +44,7 @@ defmodule PhoenixKitCatalogue do
   alias PhoenixKit.Users.Auth.Scope
   alias PhoenixKit.Users.Permissions
   alias PhoenixKitCatalogue.Catalogue.ActivityLog
+  alias PhoenixKitCatalogue.Workers.TranslationSweepWorker
 
   # ===========================================================================
   # Required callbacks
@@ -101,6 +102,10 @@ defmodule PhoenixKitCatalogue do
       resource_type: "module",
       metadata: %{"module_key" => module_key()}
     })
+
+    # The boot seed skips a disabled module, so a host that booted with it
+    # off has no tick waiting. Does nothing unless the sweep is on.
+    _ = TranslationSweepWorker.ensure_scheduled_if_enabled()
 
     result
   end

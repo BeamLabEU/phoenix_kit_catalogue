@@ -83,11 +83,13 @@ defmodule PhoenixKitCatalogue.Catalogue.Helpers do
 
   @doc """
   Escapes Postgres `LIKE`/`ILIKE` metacharacters so user-supplied search
-  text is matched literally. Handles `\\`, `%`, and `_`.
+  text is matched literally. Handles `\\`, `%`, and `_`, and drops NUL
+  bytes, which Postgres refuses in any text (`?search=%00` raised).
   """
   @spec sanitize_like(String.t()) :: String.t()
   def sanitize_like(query) when is_binary(query) do
     query
+    |> String.replace("\0", "")
     |> String.replace("\\", "\\\\")
     |> String.replace("%", "\\%")
     |> String.replace("_", "\\_")

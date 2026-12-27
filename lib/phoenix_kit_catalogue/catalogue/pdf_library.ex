@@ -132,7 +132,7 @@ defmodule PhoenixKitCatalogue.Catalogue.PdfLibrary do
         query
 
       needle ->
-        pattern = "%" <> String.replace(needle, ~r/[\\%_]/, "\\\\\\0") <> "%"
+        pattern = "%" <> Helpers.sanitize_like(needle) <> "%"
         where(query, [p], ilike(p.original_filename, ^pattern))
     end
   end
@@ -231,10 +231,21 @@ defmodule PhoenixKitCatalogue.Catalogue.PdfLibrary do
     end
   end
 
+  # The job and the activity entry follow the commit. Both answer a failed
+  # statement by carrying on (a host whose `oban_jobs` cannot be read, an
+  # activity insert that fails), which only works outside a transaction:
+  # inside one, the failure has already aborted the upload.
   defp locked_library_entry(file, dedup_kind, original_filename, byte_size, opts) do
-    with_file_lock(file.uuid, fn ->
-      add_library_entry(file, dedup_kind, original_filename, byte_size, opts)
-    end)
+    locked =
+      with_file_lock(file.uuid, fn ->
+        add_library_entry(file, dedup_kind, original_filename, byte_size, opts)
+      end)
+
+    with {:ok, {pdf, extraction, dedup_kind}} <- locked do
+      log_upload(pdf, dedup_kind, opts)
+      if extraction.extraction_status == "pending", do: enqueue_extraction(pdf.file_uuid)
+      {:ok, pdf}
+    end
   end
 
   # Under the file's lock: the file is read again, since a delete holding
@@ -242,8 +253,9 @@ defmodule PhoenixKitCatalogue.Catalogue.PdfLibrary do
   # way the uploader's own trashed copy does (`revive_trashed_file/2`).
   defp add_library_entry(file, dedup_kind, original_filename, byte_size, opts) do
     with {:ok, file, dedup_kind} <- live_file(file, dedup_kind, opts[:actor_uuid]),
-         {:ok, _extraction} <- ensure_extraction(file.uuid) do
-      insert_pdf_row(file, original_filename, byte_size, dedup_kind, opts)
+         {:ok, extraction} <- ensure_extraction(file.uuid),
+         {:ok, pdf} <- insert_pdf_row(file, original_filename, byte_size) do
+      {:ok, {pdf, extraction, dedup_kind}}
     end
   end
 
@@ -457,8 +469,8 @@ defmodule PhoenixKitCatalogue.Catalogue.PdfLibrary do
   end
 
   # Conflict path: `on_conflict: :nothing` returns the un-persisted stub,
-  # so re-fetch to report `extraction_status` reliably and (re-)enqueue
-  # whenever the row is still `pending`. We do NOT gate this on a
+  # so re-fetch to report `extraction_status` reliably; the caller
+  # (re-)enqueues whenever the row is still `pending`. We do NOT gate this on a
   # wall-clock "was I the inserter?" heuristic: under DB/GC latency the
   # inserting caller can arrive seconds later and would then skip the
   # enqueue, leaving a pending row with no job (only the manual
@@ -467,45 +479,35 @@ defmodule PhoenixKitCatalogue.Catalogue.PdfLibrary do
   # enqueueing on every pending observation is safe and self-healing.
   defp resolve_extraction_after_insert(file_uuid) do
     case repo().get(PdfExtraction, file_uuid) do
-      %PdfExtraction{extraction_status: "pending"} = extraction ->
-        _ = enqueue_extraction(file_uuid)
-        {:ok, extraction}
-
-      %PdfExtraction{} = extraction ->
-        {:ok, extraction}
-
-      nil ->
-        {:error, :ensure_extraction_lost_row}
+      %PdfExtraction{} = extraction -> {:ok, extraction}
+      nil -> {:error, :ensure_extraction_lost_row}
     end
   end
 
-  defp insert_pdf_row(file, original_filename, byte_size, dedup_kind, opts) do
-    ActivityLog.with_log(
-      fn ->
-        %Pdf{}
-        |> Pdf.changeset(%{
-          file_uuid: file.uuid,
-          original_filename: original_filename,
-          byte_size: byte_size
-        })
-        |> repo().insert()
-      end,
-      fn pdf ->
-        %{
-          action: "pdf.uploaded",
-          mode: "manual",
-          actor_uuid: opts[:actor_uuid],
-          resource_type: "pdf",
-          resource_uuid: pdf.uuid,
-          metadata: %{
-            "original_filename" => pdf.original_filename,
-            "byte_size" => byte_size,
-            "file_uuid" => file.uuid,
-            "content_dedup" => dedup_kind == :existing
-          }
-        }
-      end
-    )
+  defp insert_pdf_row(file, original_filename, byte_size) do
+    %Pdf{}
+    |> Pdf.changeset(%{
+      file_uuid: file.uuid,
+      original_filename: original_filename,
+      byte_size: byte_size
+    })
+    |> repo().insert()
+  end
+
+  defp log_upload(pdf, dedup_kind, opts) do
+    ActivityLog.log(%{
+      action: "pdf.uploaded",
+      mode: "manual",
+      actor_uuid: opts[:actor_uuid],
+      resource_type: "pdf",
+      resource_uuid: pdf.uuid,
+      metadata: %{
+        "original_filename" => pdf.original_filename,
+        "byte_size" => pdf.byte_size,
+        "file_uuid" => pdf.file_uuid,
+        "content_dedup" => dedup_kind == :existing
+      }
+    })
   end
 
   # ── Trash / restore / permanent delete ──────────────────────────────
@@ -584,7 +586,9 @@ defmodule PhoenixKitCatalogue.Catalogue.PdfLibrary do
     # serialization failure raised rather than answering `{:error, _}`.)
     txn =
       with_file_lock(file_uuid, fn ->
-        with {:ok, deleted} <- repo().delete(pdf) do
+        # A second delete of the same entry waited on the lock and finds the
+        # row gone: an error on the changeset, not a raise.
+        with {:ok, deleted} <- repo().delete(pdf, stale_error_field: :uuid) do
           maybe_handoff_underlying_file(file_uuid)
           {:ok, deleted}
         end
@@ -1256,7 +1260,10 @@ defmodule PhoenixKitCatalogue.Catalogue.PdfLibrary do
   defp normalize_title(s) when is_binary(s), do: s |> String.trim() |> collapse_ws()
   defp normalize_title(_), do: nil
 
+  # NUL bytes go too: the trigram fallback passes the text to Postgres as it
+  # is, and Postgres refuses them.
   defp collapse_ws(s) do
+    s = String.replace(s, "\0", "")
     Regex.replace(~r/\s+/u, s, " ")
   end
 
@@ -1264,7 +1271,7 @@ defmodule PhoenixKitCatalogue.Catalogue.PdfLibrary do
   defp longest(titles), do: Enum.max_by(titles, &String.length/1)
 
   defp literal_search_grouped(titles, per_pdf) do
-    patterns = Enum.map(titles, &("%" <> escape_like(&1) <> "%"))
+    patterns = Enum.map(titles, &("%" <> Helpers.sanitize_like(&1) <> "%"))
 
     # Window-rank within each PDF + window-count to know the total
     # match count up front (so the modal can show "Show N more matches"
@@ -1371,7 +1378,7 @@ defmodule PhoenixKitCatalogue.Catalogue.PdfLibrary do
   # ── More-within-one-PDF queries (for "Show N more matches" expand) ──
 
   defp literal_more(pdf_uuid, titles, offset, limit) do
-    patterns = Enum.map(titles, &("%" <> escape_like(&1) <> "%"))
+    patterns = Enum.map(titles, &("%" <> Helpers.sanitize_like(&1) <> "%"))
 
     rows =
       from(page in PdfPage,
@@ -1464,13 +1471,6 @@ defmodule PhoenixKitCatalogue.Catalogue.PdfLibrary do
     |> Map.new(fn pdf -> {pdf.uuid, pdf} end)
   end
 
-  defp escape_like(s) when is_binary(s) do
-    s
-    |> String.replace("\\", "\\\\")
-    |> String.replace("%", "\\%")
-    |> String.replace("_", "\\_")
-  end
-
   defp snippet_for(text, titles) when is_binary(text) and is_list(titles) do
     text = collapse_ws(text)
 
@@ -1545,7 +1545,7 @@ defmodule PhoenixKitCatalogue.Catalogue.PdfLibrary do
   # problem surfaces (library list + activity feed + logs) and no dead
   # jobs accumulate. The upload itself still succeeds and the PDF is
   # viewable; only text search is unavailable until the queue is fixed
-  # and the file re-uploaded.
+  # and the extraction retried.
   #
   # Public (`@doc false`) for testability — see the enqueue-guard tests
   # in `PdfLibraryTest`. Called only from the upload pipeline.
@@ -1677,8 +1677,23 @@ defmodule PhoenixKitCatalogue.Catalogue.PdfLibrary do
       true ->
         live = live_extraction_job_file_uuids(file_uuids)
         {fresh, skipped} = Enum.split_with(file_uuids, &(not Map.has_key?(live, &1)))
+        reset_failed(fresh)
         Map.put(do_bulk_enqueue(fresh), :skipped, length(skipped))
     end
+  end
+
+  # A failed row going back to the queue reads "pending" again, as the
+  # per-PDF Retry leaves it, instead of showing the old failure until its
+  # job starts. Before the insert, so a job that fails fast keeps its error.
+  defp reset_failed(file_uuids) do
+    now = DateTime.utc_now() |> DateTime.truncate(:second)
+
+    repo().update_all(
+      from(e in PdfExtraction,
+        where: e.file_uuid in ^file_uuids and e.extraction_status == "failed"
+      ),
+      set: [extraction_status: "pending", error_message: nil, updated_at: now]
+    )
   end
 
   defp do_bulk_enqueue([]), do: %{requeued: 0, failed: 0}

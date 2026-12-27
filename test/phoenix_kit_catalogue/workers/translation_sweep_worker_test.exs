@@ -204,6 +204,16 @@ defmodule PhoenixKitCatalogue.Workers.TranslationSweepWorkerTest do
       assert Enum.all?(translate_worker_jobs(), &(&1.args["target_lang"] == @lang))
     end
 
+    test "enabling the module starts the chain a disabled boot skipped" do
+      SweepSettings.update_sweep_enabled(true)
+      Repo.delete_all(Oban.Job)
+      {:ok, _} = PhoenixKit.Settings.update_boolean_setting("catalogue_enabled", false)
+      assert TranslationSweepWorker.ensure_scheduled_if_enabled() == :skipped
+
+      {:ok, _} = PhoenixKitCatalogue.enable_system()
+      assert [%Oban.Job{state: "scheduled"}] = sweep_worker_jobs()
+    end
+
     test "enqueues nothing while the Catalogues module is disabled" do
       SweepSettings.update_sweep_enabled(true)
       create_item!("Alpha")

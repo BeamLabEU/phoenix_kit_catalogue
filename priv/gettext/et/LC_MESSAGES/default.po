@@ -4132,3 +4132,6 @@ msgstr "Selles failis nimetatud kategooriaid, tootjaid või tarnijaid ei õnnest
 #, elixir-autogen, elixir-format
 msgid "Showing the first %{shown} of %{total} rows. Narrow the filter or search to see the rest; the counts and bulk actions cover them all."
 msgstr "Näidatakse esimest %{shown} rida %{total}-st. Ülejäänute nägemiseks kitsenda filtrit või otsingut; loendurid ja hulgitoimingud hõlmavad kõiki."
+
+msgid "A rule's value must be a number from 0 to 99999999. Nothing was saved."
+msgstr "Reegli väärtus peab olema arv vahemikus 0 kuni 99999999. Midagi ei salvestatud."

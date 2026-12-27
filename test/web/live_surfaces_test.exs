@@ -13,6 +13,7 @@ defmodule PhoenixKitCatalogue.Web.LiveSurfacesTest do
   alias PhoenixKitCatalogue.Catalogue
   alias PhoenixKitCatalogue.Catalogue.AttributeSets
   alias PhoenixKitCatalogue.Catalogue.PubSub
+  alias PhoenixKitCatalogue.Import.Executor
   alias PhoenixKitCatalogue.Test.Repo, as: TestRepo
 
   @base "/en/admin/catalogues"
@@ -424,6 +425,18 @@ defmodule PhoenixKitCatalogue.Web.LiveSurfacesTest do
 
       assert assigns(view).step == :done
       assert assigns(view).import_task == nil
+    end
+
+    test "an import that stopped before any row reports no row number", %{conn: conn} do
+      cat = fixture_catalogue()
+      {:ok, view, _html} = live(conn, "#{@import_url}?catalogue_uuid=#{cat.uuid}")
+      _ = fake_import_task(view)
+
+      send(view.pid, {:import_result, Executor.phase1_failed_result()})
+      html = render(view)
+
+      assert html =~ "nothing was imported"
+      refute html =~ "Row 0"
     end
 
     test "a real import is monitored and the monitor is released on completion",

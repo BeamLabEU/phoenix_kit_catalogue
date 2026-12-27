@@ -80,11 +80,12 @@ defmodule PhoenixKitCatalogue.Schemas.Item do
   # price of 4.885 has always been stored as 4.89), so only a value that
   # still has too many integer digits after that rounding is refused:
   # `numeric(12,2)` for the price, `numeric(7,2)` for the markup,
-  # `numeric(12,4)` for the default value.
+  # `numeric(12,4)` for the default value and for a smart rule's `value`.
   @rounded_column_digits %{
     base_price: {10, 2},
     markup_percentage: {5, 2},
-    default_value: {8, 4}
+    default_value: {8, 4},
+    value: {8, 4}
   }
 
   @doc "The base units one of which is a thing with a size: `piece`, `set`, `pair`, `sheet`, `roll`."
@@ -335,8 +336,8 @@ defmodule PhoenixKitCatalogue.Schemas.Item do
   `min_order_qty`: 10 and 4) — Postgres would raise on the first and round
   the second away. `base_price`, `markup_percentage` and `default_value`
   keep Postgres's rounding of extra decimals and are refused only when the
-  rounded value has too many integer digits. `ItemSupplierInfo` uses it for
-  its own columns of that type.
+  rounded value has too many integer digits. `ItemSupplierInfo` and
+  `CatalogueRule` use it for their own columns of those types.
   """
   @spec validate_column_digits(Ecto.Changeset.t(), atom()) :: Ecto.Changeset.t()
   def validate_column_digits(changeset, field) do
@@ -361,9 +362,14 @@ defmodule PhoenixKitCatalogue.Schemas.Item do
     {integers, places} = Map.fetch!(@rounded_column_digits, field)
     limit = Decimal.new(1, 1, integers)
 
-    if Decimal.compare(value |> Decimal.abs() |> Decimal.round(places), limit) == :lt,
-      do: nil,
-      else: "must be less than #{Decimal.to_string(limit, :normal)}"
+    magnitude = Decimal.abs(value)
+
+    # The size is compared before the rounding too: `Decimal.round/2` raises
+    # on a number with more digits than its precision ("1e400").
+    if Decimal.compare(magnitude, limit) == :lt and
+         Decimal.compare(Decimal.round(magnitude, places), limit) == :lt,
+       do: nil,
+       else: "must be less than #{Decimal.to_string(limit, :normal)}"
   end
 
   defp column_digits_error(field, %Decimal{coef: coef} = value) when is_integer(coef) do

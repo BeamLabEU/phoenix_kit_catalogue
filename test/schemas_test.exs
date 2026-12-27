@@ -196,7 +196,22 @@ defmodule PhoenixKitCatalogue.SchemasTest do
         assert message =~ "must be less than"
 
         assert Item.changeset(%Item{}, Map.put(base, unquote(field), unquote(fits))).valid?
+
+        # More digits than `Decimal.round/2` can hold: an error, not a raise.
+        huge = Item.changeset(%Item{}, Map.put(base, unquote(field), "1e400"))
+        assert [_] = errors_on(huge)[unquote(field)]
       end
+    end
+
+    test "a smart rule's value too wide for its column is a changeset error" do
+      base = %{item_uuid: @valid_catalogue_uuid, referenced_catalogue_uuid: @valid_catalogue_uuid}
+
+      for value <- ["100000000", "1e400"] do
+        cs = CatalogueRule.changeset(%CatalogueRule{}, Map.put(base, :value, value))
+        assert ["must be less than" <> _] = errors_on(cs)[:value]
+      end
+
+      assert CatalogueRule.changeset(%CatalogueRule{}, Map.put(base, :value, "99999999.12345")).valid?
     end
 
     test "rejects name over 255 chars" do

@@ -31,6 +31,24 @@ defmodule PhoenixKitCatalogue.Web.ItemFormLiveTest do
       assert Process.alive?(view.pid)
     end
 
+    test "a price with more digits than a number can hold is a field error", %{conn: conn} do
+      catalogue = fixture_catalogue(%{name: "Huge Cat", markup_percentage: 10})
+      item = fixture_item(%{name: "Huge", catalogue_uuid: catalogue.uuid})
+      {:ok, view, _html} = live(conn, edit_item_url(item.uuid))
+
+      for {field, value} <- [
+            {"base_price", "1e400"},
+            {"length_mm", "1e400"},
+            {"pack_size", "1e400"}
+          ] do
+        html = render_change(view, "validate", %{"item" => %{"name" => "Huge", field => value}})
+        assert html =~ "must be less than", "no error on #{field}"
+      end
+
+      render_submit(view, "save", %{"item" => %{"name" => "Huge", "base_price" => "1e400"}})
+      assert Catalogue.get_item(item.uuid).base_price == item.base_price
+    end
+
     test "a create cannot seed data keys the form does not own (sweep 2026-09-13)", %{conn: conn} do
       catalogue = fixture_catalogue(%{name: "Seed Cat"})
       {:ok, view, _html} = live(conn, new_item_url(catalogue.uuid))
@@ -1532,6 +1550,34 @@ defmodule PhoenixKitCatalogue.Web.ItemFormLiveTest do
       [rule] = Catalogue.list_catalogue_rules(item)
       assert rule.referenced_catalogue_uuid == kitchen.uuid
       assert Decimal.equal?(rule.value, Decimal.new("10"))
+    end
+
+    test "a rule value its column cannot hold stops the save before the item is written", %{
+      conn: conn,
+      smart: smart,
+      item: item,
+      kitchen: kitchen
+    } do
+      for value <- ["-5", "100000000"],
+          url <- [edit_item_url(item.uuid), new_item_url(smart.uuid)] do
+        {:ok, view, _html} = live(conn, url)
+        render_click(view, "toggle_catalogue_rule", %{"uuid" => kitchen.uuid})
+
+        render_change(view, "set_catalogue_rule_value", %{
+          "uuid" => kitchen.uuid,
+          "value" => value
+        })
+
+        html =
+          view
+          |> form("form[action=\"#\"][phx-submit=save]", item: %{"name" => "Renamed"})
+          |> render_submit()
+
+        assert html =~ "must be a number from 0", "no error for #{value} at #{url}"
+      end
+
+      assert [%{name: name}] = Catalogue.list_items_for_catalogue(smart.uuid)
+      assert name == item.name
     end
 
     test "set_catalogue_rule_value accepts a comma or dot decimal, unrounded", %{

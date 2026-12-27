@@ -21,6 +21,8 @@ defmodule PhoenixKitCatalogue.Schemas.CatalogueRule do
   use PhoenixKit.SchemaPrefix
   import Ecto.Changeset
 
+  alias PhoenixKitCatalogue.Schemas.Item
+
   @type t :: %__MODULE__{
           uuid: Ecto.UUID.t() | nil,
           item_uuid: Ecto.UUID.t() | nil,
@@ -69,6 +71,7 @@ defmodule PhoenixKitCatalogue.Schemas.CatalogueRule do
     |> cast(attrs, @required_fields ++ @optional_fields)
     |> validate_required(@required_fields)
     |> validate_number(:value, greater_than_or_equal_to: 0)
+    |> Item.validate_column_digits(:value)
     |> validate_inclusion(:unit, @units ++ [nil])
     |> foreign_key_constraint(:item_uuid)
     |> foreign_key_constraint(:referenced_catalogue_uuid)

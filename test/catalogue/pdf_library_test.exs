@@ -320,6 +320,13 @@ defmodule PhoenixKitCatalogue.Catalogue.PdfLibraryTest do
       assert Catalogue.get_pdf(pdf.uuid) == nil
     end
 
+    test "a second delete of the same entry is an error, not a raise" do
+      pdf = insert_pdf!(insert_file!())
+
+      assert {:ok, _} = Catalogue.permanently_delete_pdf(pdf)
+      assert {:error, %Ecto.Changeset{}} = Catalogue.permanently_delete_pdf(pdf)
+    end
+
     test "leaves underlying file alone if other Pdf rows reference it" do
       file = insert_file!()
       pdf_a = insert_pdf!(file)
@@ -428,6 +435,9 @@ defmodule PhoenixKitCatalogue.Catalogue.PdfLibraryTest do
 
       assert PdfLibrary.search_pdf_contents("searchable") == []
       assert PdfLibrary.search_pdf_contents("s") == []
+      # Both the literal search and the trigram fallback send the text to
+      # Postgres, which refuses a NUL byte.
+      assert PdfLibrary.search_pdf_contents("zz\0zz") == []
       assert PdfLibrary.search_pdf_contents("") == []
     end
   end
@@ -685,6 +695,22 @@ defmodule PhoenixKitCatalogue.Catalogue.PdfLibraryTest do
       end)
     end
 
+    test "a requeued failed row reads pending again" do
+      file_uuid = insert_file!()
+      _ = insert_pdf!(file_uuid)
+      _ = insert_extraction!(file_uuid, %{extraction_status: "pending"})
+
+      capture_log(fn -> PdfLibrary.enqueue_extraction(file_uuid) end)
+
+      assert %{extraction_status: "failed"} = Repo.get(PdfExtraction, file_uuid)
+
+      start_supervised!({Oban, repo: Repo, testing: :manual})
+      assert {:ok, %{requeued: 1, failed: 0}} = PdfLibrary.requeue_stuck_extractions()
+
+      assert %{extraction_status: "pending", error_message: nil} =
+               Repo.get(PdfExtraction, file_uuid)
+    end
+
     test "an extracting row younger than :stale_after_seconds is left alone" do
       file_uuid = insert_file!()
       _ = insert_pdf!(file_uuid)
@@ -909,6 +935,21 @@ defmodule PhoenixKitCatalogue.Catalogue.PdfLibraryTest do
                PdfLibrary.create_pdf_from_upload(ctx.tmp, "twice.pdf", actor_uuid: user_uuid)
 
       assert pdf.file_uuid == mine
+    end
+
+    # The job is queued after the entry is committed: a refused enqueue
+    # finds the entry it is about, so the failure reaches its activity.
+    test "an upload with no queue running is logged as uploaded and as failed", ctx do
+      capture_log(fn ->
+        assert {:ok, pdf} =
+                 PdfLibrary.create_pdf_from_upload(ctx.tmp, "noqueue.pdf",
+                   actor_uuid: ensure_user_uuid()
+                 )
+
+        assert_activity_logged("pdf.uploaded", resource_uuid: pdf.uuid)
+        assert_activity_logged("pdf.extraction_failed", resource_uuid: pdf.uuid)
+        assert %{extraction_status: "failed"} = Repo.get(PdfExtraction, pdf.file_uuid)
+      end)
     end
 
     # Core's checksum lookup reads every library. A library entry on a file

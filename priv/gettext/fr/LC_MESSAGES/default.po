@@ -4132,3 +4132,6 @@ msgstr "Les catégories, fabricants ou fournisseurs nommés dans ce fichier n'on
 #, elixir-autogen, elixir-format
 msgid "Showing the first %{shown} of %{total} rows. Narrow the filter or search to see the rest; the counts and bulk actions cover them all."
 msgstr "Affichage des %{shown} premières lignes sur %{total}. Affinez le filtre ou la recherche pour voir le reste ; les compteurs et les actions groupées les couvrent toutes."
+
+msgid "A rule's value must be a number from 0 to 99999999. Nothing was saved."
+msgstr "La valeur d'une règle doit être un nombre compris entre 0 et 99999999. Rien n'a été enregistré."

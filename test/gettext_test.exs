@@ -73,6 +73,9 @@ defmodule PhoenixKitCatalogue.GettextTest do
            "Стоимость за м² или м³ пересчитывается в единицу позиции через её размеры, стоимость за уп. — через размер упаковки, если единица позиции это допускает.",
            "Hind m² või m³ kohta arvutatakse toote ühikusse ümber toote mõõtmete kaudu, hind paki kohta pakendi suuruse kaudu, kui toote ühik seda võimaldab."},
           {"Row %{row}:", "Строка %{row}:", "Rida %{row}:"},
+          {"A rule's value must be a number from 0 to 99999999. Nothing was saved.",
+           "Значение правила должно быть числом от 0 до 99999999. Ничего не сохранено.",
+           "Reegli väärtus peab olema arv vahemikus 0 kuni 99999999. Midagi ei salvestatud."},
           # The items search mode's strings (Max, 2026-08-29):
           {"Search for", "Что искать", "Mida otsida"},
           {"No items match.", "Нет подходящих позиций.", "Sobivaid tooteid pole."},

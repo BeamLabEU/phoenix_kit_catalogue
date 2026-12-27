@@ -1,3 +1,70 @@
+## 0.54.0 - 2026-12-27
+
+Reviews: `dev_docs/release_reviews/0.54.0/CLAUDE_REVIEW.md`,
+`dev_docs/pull_requests/2026/163-import-export-pdf-fixes/CLAUDE_REVIEW.md`.
+
+**Requirements.** `phoenix_kit` `>= 3.14.1 and < 4.0.0` (was `>= 3.13.0`).
+No catalogue migration is needed.
+
+### Added
+
+- The import report names the items whose supplier could not be saved, with
+  the file row, a link to the item and the reason. The `import.completed`
+  activity entry lists the first 50 file rows (`supplier_failed_rows`).
+- The PDF library loads more than its newest 100 files ("Showing N of M",
+  loaded on scroll), and its filename search covers every PDF.
+- Hints on the item form: which numbers feed the area, volume and size
+  filter, how a cost per m², m³ or pack is converted, and why smart items
+  have no price fields. The size filter's labels name the unit (mm).
+- "Retry stuck" also picks up PDFs whose extraction failed because the
+  `catalogue_pdf` Oban queue was not running.
+
+### Changed
+
+- The export page sends its selection as a POST. A selection of more than
+  about 140 catalogues no longer outgrows the address. Existing GET links
+  still work.
+- A blank price cell imports the item without a price. Before, the row was
+  rejected.
+- A unit label is read in the import's language, not the admin's: a bare
+  `год` is an hour in a Ukrainian import and a year in others.
+- The Translations page counts, searches and queues every row. Only the
+  table stops at 5,000 rows, and says so. Rows already queued are reported
+  apart and do not use up a batch.
+- The translation sweep does nothing while the Catalogues module is
+  disabled, and starts again when the module is enabled.
+- JSON is encoded and decoded with Elixir's built-in `JSON`.
+
+### Fixed
+
+- Import: one refused category name, or a company name the CRM holds twice,
+  no longer stops the import. Any other refusal at that stage ends it with
+  "nothing was imported" instead of a crash.
+- Import: duplicates are detected when the category comes from a column, and
+  identical rows of one file are skipped when duplicates are.
+- Import: whole numbers in XLSX cells keep their form (`76002612`, not
+  `76002612.0`).
+- Import: a PRO100 update of an item deleted since the preview is reported
+  and the rest of the updates go on.
+- A price, markup, default value or smart rule value too large for its
+  column is an error on the field or the row, not a crash.
+- A smart rule value that cannot be saved stops the save with a message
+  before the item is written. Before, the item was saved without its rules,
+  and on a new item a second Save created a duplicate.
+- PDF library: uploading a file while its last entry is being deleted no
+  longer leaves the new entry on a trashed file. Deleting an entry someone
+  else has just deleted reports an error instead of crashing the page.
+- PDF library: removing orphaned page text no longer takes the text of an
+  extraction still running.
+- A NUL byte in a search term no longer crashes the page or the shop API.
+- Items of two categories that share a position no longer interleave in
+  listings, search results and exports.
+- Translations stored under a two-letter language code (`ru`, `ja`) are
+  recognised by the shop API, the slugs and the Translations page.
+- Deleting a catalogue that a smart item's rules still name says so.
+- `update_folder/3` ignores `parent_uuid` and `position` given as string keys
+  too.
+
 ## 0.53.0 - 2026-12-20
 
 Review: `dev_docs/release_reviews/0.53.0/` (`CLAUDE_REVIEW.md`,

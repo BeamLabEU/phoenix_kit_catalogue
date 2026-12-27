@@ -2562,7 +2562,8 @@ defmodule PhoenixKitCatalogue.Web.ItemFormLive do
 
     # The dependency conflict is looked for before anything is written, so
     # a stale list does not leave the item's own fields saved without it.
-    with :ok <- check_dependency_conflict(socket),
+    with :ok <- check_rule_values(socket),
+         :ok <- check_dependency_conflict(socket),
          {:ok, item} <- Catalogue.update_item(socket.assigns.item, params, update_opts),
          {:ok, _rules} <- maybe_put_rules(socket, item),
          {:ok, _dependencies} <- put_dependencies(socket, item) do
@@ -2604,11 +2605,15 @@ defmodule PhoenixKitCatalogue.Web.ItemFormLive do
 
       {:error, {:duplicate_referenced_catalogue, _uuid}} ->
         {:noreply, put_flash(socket, :error, duplicate_rule_message())}
+
+      {:error, :invalid_rule_value} ->
+        {:noreply, put_flash(socket, :error, invalid_rule_value_message())}
     end
   end
 
   defp create_item(params, socket, mode) do
-    with {:ok, item} <- Catalogue.create_item(params, actor_opts(socket)),
+    with :ok <- check_rule_values(socket),
+         {:ok, item} <- Catalogue.create_item(params, actor_opts(socket)),
          # Translations the form already holds (a value-mode AI translate,
          # a typed secondary name) were made against this source: stamp
          # them fresh rather than leaving the new row `:unknown`.
@@ -2656,6 +2661,9 @@ defmodule PhoenixKitCatalogue.Web.ItemFormLive do
 
       {:error, {:duplicate_referenced_catalogue, _uuid}} ->
         {:noreply, put_flash(socket, :error, duplicate_rule_message())}
+
+      {:error, :invalid_rule_value} ->
+        {:noreply, put_flash(socket, :error, invalid_rule_value_message())}
     end
   end
 
@@ -2743,6 +2751,30 @@ defmodule PhoenixKitCatalogue.Web.ItemFormLive do
       "Each catalogue can only appear once in the rules list."
     )
   end
+
+  defp invalid_rule_value_message do
+    Gettext.gettext(
+      PhoenixKitCatalogue.Gettext,
+      "A rule's value must be a number from 0 to 99999999. Nothing was saved."
+    )
+  end
+
+  # The rules are written after the item. A value their changeset refuses is
+  # found here, before either: found there, the item had already been saved
+  # (or created, and a second Save created another), and the rule's changeset
+  # took the place of the item's in the form.
+  defp check_rule_values(%{assigns: %{catalogue_kind: "smart", working_rules: rules}}) do
+    if Enum.all?(rules, fn {_uuid, rule} -> valid_rule_value?(rule.value) end),
+      do: :ok,
+      else: {:error, :invalid_rule_value}
+  end
+
+  defp check_rule_values(_socket), do: :ok
+
+  defp valid_rule_value?(nil), do: true
+
+  defp valid_rule_value?(value),
+    do: Item.fits_column?(:value, value) and Decimal.compare(value, 0) != :lt
 
   # Only persist rules when the parent catalogue is smart. On standard
   # catalogues the picker is never rendered, `working_rules` stays `%{}`,

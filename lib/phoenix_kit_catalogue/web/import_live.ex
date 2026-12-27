@@ -2693,7 +2693,7 @@ defmodule PhoenixKitCatalogue.Web.ImportLive do
             <h3 class="font-bold">{Gettext.gettext(PhoenixKitCatalogue.Gettext, "Rows with errors (will be skipped):")}</h3>
             <div class="text-sm mt-1">
               <p :for={{row_idx, reason} <- Enum.take(@import_plan.errors, 10)}>
-                {Gettext.gettext(PhoenixKitCatalogue.Gettext, "Row %{row}: %{reason}", row: row_idx, reason: translate_error(reason))}
+                {row_error_text(row_idx, reason)}
               </p>
             </div>
           </div>
@@ -2882,7 +2882,7 @@ defmodule PhoenixKitCatalogue.Web.ImportLive do
         <div :if={@import_result && @import_result.errors != []} class="alert alert-error max-w-md">
           <div class="text-sm">
             <p :for={{row_idx, reason} <- Enum.take(@import_result.errors, 10)}>
-              {Gettext.gettext(PhoenixKitCatalogue.Gettext, "Row %{row}: %{reason}", row: row_idx, reason: translate_error(reason))}
+              {row_error_text(row_idx, reason)}
             </p>
           </div>
         </div>
@@ -3264,6 +3264,16 @@ defmodule PhoenixKitCatalogue.Web.ImportLive do
   defp translate_target(label), do: label
 
   defp translate_error(reason), do: PhoenixKitCatalogue.Errors.message(reason)
+
+  # Row 0 is the whole import (it stopped before any row), not a file row.
+  defp row_error_text(0, reason), do: translate_error(reason)
+
+  defp row_error_text(row_idx, reason) do
+    Gettext.gettext(PhoenixKitCatalogue.Gettext, "Row %{row}: %{reason}",
+      row: row_idx,
+      reason: translate_error(reason)
+    )
+  end
 
   defp unresolved_dependency_message(row, ref, :ambiguous),
     do:

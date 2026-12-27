@@ -4147,3 +4147,6 @@ msgstr "Не вдалося зберегти категорії, виробни�
 #, elixir-autogen, elixir-format
 msgid "Showing the first %{shown} of %{total} rows. Narrow the filter or search to see the rest; the counts and bulk actions cover them all."
 msgstr "Показано перші %{shown} з %{total} рядків. Уточніть фільтр або пошук, щоб побачити решту; лічильники й масові дії охоплюють усі рядки."
+
+msgid "A rule's value must be a number from 0 to 99999999. Nothing was saved."
+msgstr "Значення правила має бути числом від 0 до 99999999. Нічого не збережено."

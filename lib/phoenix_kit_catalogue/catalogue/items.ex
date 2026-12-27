@@ -1108,6 +1108,7 @@ defmodule PhoenixKitCatalogue.Catalogue.Items do
           asc: fragment("lower(?)", cat.name),
           asc: cat.uuid,
           asc_nulls_last: c.position,
+          asc: c.uuid,
           asc: i.position,
           asc: i.name,
           asc: i.uuid
@@ -1200,7 +1201,13 @@ defmodule PhoenixKitCatalogue.Catalogue.Items do
       left_join: c in Category,
       on: i.category_uuid == c.uuid,
       where: i.catalogue_uuid == ^catalogue_uuid and i.status != "deleted",
-      order_by: [asc_nulls_last: c.position, asc: i.position, asc: i.name, asc: i.uuid],
+      order_by: [
+        asc_nulls_last: c.position,
+        asc: c.uuid,
+        asc: i.position,
+        asc: i.name,
+        asc: i.uuid
+      ],
       preload: ^Helpers.merge_preloads([:catalogue, category: :catalogue], opts)
     )
     |> filter_by_item_types(opts)

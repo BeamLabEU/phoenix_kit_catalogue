@@ -131,6 +131,8 @@ defmodule PhoenixKitCatalogue.Catalogue.Search do
         asc: fragment("lower(?)", cat.name),
         asc: cat.uuid,
         asc_nulls_last: c.position,
+        # Positions restart under every parent category.
+        asc: c.uuid,
         asc: i.position,
         asc: i.name,
         asc: i.uuid

@@ -4138,3 +4138,6 @@ msgstr ""
 #, elixir-autogen, elixir-format
 msgid "Showing the first %{shown} of %{total} rows. Narrow the filter or search to see the rest; the counts and bulk actions cover them all."
 msgstr ""
+
+msgid "A rule's value must be a number from 0 to 99999999. Nothing was saved."
+msgstr ""
