@@ -176,6 +176,15 @@ defmodule PhoenixKitCatalogue.Catalogue.PdfLibraryTest do
       assert uuid == pct.uuid
     end
 
+    test "a NUL byte in the search is dropped, not sent to Postgres" do
+      file = insert_file!()
+      pdf = insert_pdf!(file, %{original_filename: "kitchen.pdf"})
+
+      assert [%Pdf{uuid: uuid}] = Catalogue.list_pdfs(search: "kit\0chen")
+      assert uuid == pdf.uuid
+      assert Catalogue.count_pdfs(search: "\0") == 1
+    end
+
     test "the search reaches past the first page" do
       file = insert_file!()
       old = insert_pdf!(file, %{original_filename: "the-oldest.pdf"})

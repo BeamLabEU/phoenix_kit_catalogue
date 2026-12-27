@@ -172,7 +172,11 @@ defmodule PhoenixKitCatalogue.Web.ExportLive do
 
           <%!-- Export button — a native POST (not phx-submit) so the browser
                downloads the file; the selection goes in the body, which a
-               query string of every uuid outgrew past ~140 catalogues. --%>
+               query string of every uuid outgrew past ~140 catalogues.
+               `target="_blank"` keeps this page alive: LiveView takes any
+               other native submit for a navigation and disconnects, and a
+               download never navigates, so the page would stay on screen
+               deaf to the next change of the selection. --%>
           <% download = download_params(assigns) %>
           <%= if download do %>
             <.form
@@ -181,6 +185,7 @@ defmodule PhoenixKitCatalogue.Web.ExportLive do
               id="export-download-form"
               action={Paths.export_download_action()}
               method="post"
+              target="_blank"
             >
               <input type="hidden" name="destination" value={download.destination} />
               <input type="hidden" name="format" value={download.format} />

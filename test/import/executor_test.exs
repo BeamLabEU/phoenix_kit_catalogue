@@ -9,6 +9,40 @@ defmodule PhoenixKitCatalogue.Import.ExecutorTest do
     c
   end
 
+  # A CRM that can provision companies but refuses one by name. The module
+  # is async: false, so swapping these for one test reaches no other.
+  defp stub_refusing_crm do
+    modules = [PhoenixKitCRM.Companies, PhoenixKitCRM.PartyRoles]
+
+    unload = fn ->
+      for module <- modules do
+        :code.purge(module)
+        :code.delete(module)
+      end
+    end
+
+    unload.()
+
+    on_exit(fn ->
+      unload.()
+      # The compiled stand-in from test/support.
+      Code.ensure_loaded!(PhoenixKitCRM.PartyRoles)
+    end)
+
+    Code.compile_string("""
+    defmodule PhoenixKitCRM.Companies do
+      def get_company(_uuid), do: nil
+      def list_companies(_opts), do: []
+      def create_company(%{name: "Refused"}), do: {:error, :refused}
+      def create_company(%{name: name}), do: {:ok, %{uuid: Ecto.UUID.generate(), name: name}}
+    end
+
+    defmodule PhoenixKitCRM.PartyRoles do
+      def grant_role(_company, _role, _attrs, _opts), do: {:ok, %{}}
+    end
+    """)
+  end
+
   describe "execute/4" do
     test "creates items from import plan" do
       cat = create_catalogue()
@@ -103,6 +137,31 @@ defmodule PhoenixKitCatalogue.Import.ExecutorTest do
       assert result.created == 0
       assert [{0, message}] = result.errors
       assert message =~ "nothing was imported"
+    end
+
+    # A refusal inside `resolve_or_create_company/3` rolls its transaction
+    # back, so the next name's query raised "transaction rolling back" and
+    # the import crashed instead of reporting its result.
+    test "a CRM refusal before another name stops phase 1 with a result" do
+      stub_refusing_crm()
+      cat = create_catalogue()
+
+      plan = %{
+        items: [%{name: "Hook A", _category_name: "Hooks", _supplier_name: "Good"}],
+        categories_to_create: ["Hooks"],
+        suppliers_to_create: ["Refused", "Good"],
+        custom_fields: [],
+        errors: [],
+        stats: %{total: 1, valid: 1, invalid: 0}
+      }
+
+      {result, _log} =
+        ExUnit.CaptureLog.with_log(fn -> Executor.execute(plan, cat.uuid, self()) end)
+
+      assert result == Executor.phase1_failed_result()
+      assert_received {:import_result, ^result}
+      assert Catalogue.list_categories_for_catalogue(cat.uuid) == []
+      assert Catalogue.list_items() == []
     end
 
     test "allows duplicate SKUs" do

@@ -58,7 +58,8 @@ defmodule PhoenixKitCatalogue.Web.ExportPickerTest do
   end
 
   # The selection is posted, not put in the URL: a query string of every
-  # picked uuid outgrew the request line past ~140 catalogues.
+  # picked uuid outgrew the request line past ~140 catalogues. The target
+  # stops LiveView's JS from disconnecting the page on the native submit.
   test "the download posts the selection in a form, not a long URL", %{conn: conn} = ctx do
     {:ok, view, _html} = live(conn, @url)
 
@@ -75,7 +76,7 @@ defmodule PhoenixKitCatalogue.Web.ExportPickerTest do
 
     assert has_element?(
              view,
-             ~s(form#export-download-form[method="post"][action$="/export/download"])
+             ~s(form#export-download-form[method="post"][action$="/export/download"][target="_blank"])
            )
 
     assert has_element?(view, ~s(#export-download-form input[name="_csrf_token"]))

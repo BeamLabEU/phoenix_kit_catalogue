@@ -19,9 +19,11 @@ defmodule PhoenixKitCatalogue.API.Presenter do
   # Sync bookkeeping inside data["ecommerce"], not product data.
   @hidden_shop_keys ~w(cost_per_item shopify translation_fingerprints)
   @shop_scope "ecommerce.prices:read"
-  # The `xx-YY` shape of a language code; the other map-valued keys of `data`
-  # are namespaces ("api", "ecommerce", "meta") and must never read as one.
-  @language_code ~r/^[a-z]{2}-[A-Z]{2}$/
+  # The shape of a language code: `xx-YY`, or the bare `xx` core also ships
+  # (`ru`, `ja`). The other map-valued keys of `data` are namespaces ("api",
+  # "ecommerce", "meta") and must never read as one; `Extensions` refuses an
+  # extension key of either shape.
+  @language_code ~r/^[a-z]{2}(-[A-Z]{2})?$/
 
   def item_fields, do: @item_fields
   def default_list_fields, do: @list_fields

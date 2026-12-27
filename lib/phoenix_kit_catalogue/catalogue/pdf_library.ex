@@ -125,8 +125,9 @@ defmodule PhoenixKitCatalogue.Catalogue.PdfLibrary do
 
   # The filename search runs in the query, so it reaches every PDF and not
   # only the page on screen. `%`, `_` and a backslash in the needle are literal.
+  # A NUL byte (`?search=%00`) is dropped: Postgres refuses it in any text.
   defp by_filename(query, search) when is_binary(search) do
-    case String.trim(search) do
+    case search |> String.replace("\0", "") |> String.trim() do
       "" ->
         query
 

@@ -477,7 +477,7 @@ defmodule PhoenixKitCatalogue.Import.Executor do
 
     result =
       if precheck.valid?,
-        do: Catalogue.create_category(attrs, activity_opts),
+        do: attrs |> Catalogue.create_category(activity_opts) |> or_stop_phase1(),
         else: {:error, precheck}
 
     case result do
@@ -495,6 +495,13 @@ defmodule PhoenixKitCatalogue.Import.Executor do
         {lookup, count}
     end
   end
+
+  # A refusal by a function that rolled its own transaction back has already
+  # aborted phase 1's: every later query in it raises "transaction rolling
+  # back". Rolling back here instead makes phase 1 answer `{:error, reason}`,
+  # which `execute/4` reports as "nothing was imported".
+  defp or_stop_phase1({:error, reason}), do: PhoenixKit.RepoHelper.repo().rollback(reason)
+  defp or_stop_phase1(result), do: result
 
   # ── Language ───────────────────────────────────────────────────
 
@@ -792,7 +799,7 @@ defmodule PhoenixKitCatalogue.Import.Executor do
     # opens its transaction: its rollback would abort the import's phase 1.
     result =
       with :ok <- CrmLink.precheck_company(name),
-           do: CrmLink.resolve_or_create_company(name, role, activity_opts)
+           do: name |> CrmLink.resolve_or_create_company(role, activity_opts) |> or_stop_phase1()
 
     case result do
       {:ok, uuid} ->
@@ -805,11 +812,12 @@ defmodule PhoenixKitCatalogue.Import.Executor do
         |> Map.merge(local_existing.(), fn _k, existing, _new -> existing end)
         |> create_local_party(count, name, role, activity_opts)
 
-      # CRM is present and REFUSED: an ambiguous name, a validation error, a
-      # failed grant. Creating a local row here would mint a second identity
-      # for a business CRM already owns, which is exactly what moving parties
-      # into CRM was meant to stop. The name is left unresolved instead — the
-      # item imports without that reference rather than with a wrong one.
+      # Two CRM companies share the name. Creating a local row here would
+      # mint a second identity for a business CRM already owns, which is
+      # exactly what moving parties into CRM was meant to stop. The name is
+      # left unresolved instead — the item imports without that reference
+      # rather than with a wrong one. Any other refusal (a validation error,
+      # a failed grant) has aborted the transaction and stops the phase.
       {:error, reason} ->
         Logger.warning(
           "Import: CRM refused #{role} #{inspect(name)} (#{inspect(reason)}); " <>
