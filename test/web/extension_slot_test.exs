@@ -82,6 +82,9 @@ defmodule PhoenixKitCatalogue.Web.ExtensionSlotTest do
       ~r/\{&quot;detail&quot;:(\{[^}]*\}),&quot;event&quot;:(&quot;[^&]*&quot;)\}/,
       "{&quot;event&quot;:\\2,&quot;detail&quot;:\\1}"
     )
+    # A component's `:rest` attributes come from an atom-keyed map too, so
+    # `phx-click` and `phx-target` trade places the same way.
+    |> String.replace(~r/(phx-target="[^"]*") (phx-click="[^"]*")/, "\\2 \\1")
   end
 
   defp normalize_labels(json) do

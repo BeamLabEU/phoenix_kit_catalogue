@@ -98,7 +98,8 @@ defmodule PhoenixKitCatalogue.MixProject do
 
   defp deps do
     [
-      # Floor 3.13.0: core's orphan-file check honours a module's
+      # Floor 3.14.1, the ecosystem-wide minimum. The code itself needs a core
+      # whose orphan-file check (since 3.13.0) honours a module's
       # `file_references/0` for a table outside `public` (a host with a
       # schema prefix), so on an older core it could trash the PDF
       # library's files and the item and catalogue images as orphans; and
@@ -119,7 +120,7 @@ defmodule PhoenixKitCatalogue.MixProject do
       # `expected_schema/0` callbacks.
       # Patch-precise floor in the compound form, so the ceiling stays open
       # through every core 3.x (see test/core_pin_conformance_test.exs).
-      pk_dep(:phoenix_kit, ">= 3.13.0 and < 4.0.0"),
+      pk_dep(:phoenix_kit, ">= 3.14.1 and < 4.0.0"),
       # mdex_native (pulled in transitively through phoenix_kit's mdex dep)
       # builds from source when MDEX_NATIVE_BUILD=1 is set in the
       # environment; that path requires rustler itself, not just
