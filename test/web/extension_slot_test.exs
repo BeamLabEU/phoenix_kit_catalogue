@@ -82,6 +82,13 @@ defmodule PhoenixKitCatalogue.Web.ExtensionSlotTest do
       ~r/\{&quot;detail&quot;:(\{[^}]*\}),&quot;event&quot;:(&quot;[^&]*&quot;)\}/,
       "{&quot;event&quot;:\\2,&quot;detail&quot;:\\1}"
     )
+    # Core's media picker passes `phx-click` and `phx-target` to a menu
+    # button as global attributes: an atom-keyed map again, so the two
+    # trade places the same way. One canonical order: click, then target.
+    |> String.replace(
+      ~r/ (phx-target="[^"]*") (phx-click="[^"]*")/,
+      " \\2 \\1"
+    )
   end
 
   defp normalize_labels(json) do

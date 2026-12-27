@@ -145,6 +145,17 @@ defmodule PhoenixKitCatalogue.Web.SizeFilterTest do
       assert shown?(view, hinge)
     end
 
+    # The item has a free-text "Width" metadata field too; the filter reads
+    # the numeric Dimensions fields, so its rows carry the unit.
+    test "the filter's rows are labelled with their unit", ctx do
+      {_view, html} = open_table(ctx.conn, "#{@base}/#{ctx.catalogue.uuid}")
+
+      # The sort menu already says "(mm)"; the inputs' labels are the filter's own.
+      assert html =~ ~s|aria-label="Thickness (mm) from"|
+      assert html =~ ~s|aria-label="Width (mm) to"|
+      assert html =~ ~s|aria-label="Length (mm) from"|
+    end
+
     test "a filtered link opens filtered, with the bounds in the form", ctx do
       {view, html} = open_table(ctx.conn, "#{@base}/#{ctx.catalogue.uuid}?size=t:-6.5")
 
