@@ -144,7 +144,7 @@ defmodule PhoenixKitCatalogue.Catalogue.ItemSupplierInfos do
   """
   @spec create(map(), keyword()) ::
           {:ok, ItemSupplierInfo.t()}
-          | {:error, :already_linked | Ecto.Changeset.t(ItemSupplierInfo.t())}
+          | {:error, :already_linked | :not_current | Ecto.Changeset.t(ItemSupplierInfo.t())}
   def create(attrs, opts \\ []) do
     with :ok <- ensure_not_already_linked(attrs) do
       do_create(attrs, opts)
