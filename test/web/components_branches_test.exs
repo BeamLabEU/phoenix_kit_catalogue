@@ -7,6 +7,8 @@ defmodule PhoenixKitCatalogue.Web.ComponentsBranchesTest do
 
   use PhoenixKitCatalogue.LiveCase, async: false
 
+  import ExUnit.CaptureLog
+
   alias PhoenixKitCatalogue.Catalogue
 
   setup do
@@ -117,6 +119,85 @@ defmodule PhoenixKitCatalogue.Web.ComponentsBranchesTest do
       assert :sys.get_state(view.pid).socket.assigns.working_rules[ref.uuid].value == nil
     end
 
+    # A change event does not carry the field's own phx-value-*: the browser
+    # client takes them from the surrounding form element only. So the event
+    # itself has to name the rule.
+    test "the unit select's change event names its rule", %{conn: conn, item: item} do
+      {:ok, ref} = Catalogue.create_catalogue(%{name: "UnitEventRef", kind: "standard"})
+      {:ok, view, _html} = live(conn, "/en/admin/catalogues/items/#{item.uuid}/edit")
+
+      view |> element(rule_checkbox(ref)) |> render_click()
+
+      [command] =
+        view
+        |> render()
+        |> LazyHTML.from_fragment()
+        |> LazyHTML.query("#rule-unit-#{ref.uuid}")
+        |> LazyHTML.attribute("phx-change")
+
+      assert [["push", %{"event" => "set_catalogue_rule_unit", "value" => value}]] =
+               JSON.decode!(command)
+
+      assert value == %{"uuid" => ref.uuid}
+
+      view
+      |> element("#rule-unit-#{ref.uuid}")
+      |> render_change(%{"rule_unit" => %{ref.uuid => "flat"}})
+
+      assert has_element?(view, rule_unit(ref, "flat"))
+    end
+
+    # Every row's select sits in the one item form, and the client sends a
+    # changed field by its name: a shared name would carry the last row's value.
+    test "each rule's unit has a name of its own and stays on its row",
+         %{conn: conn, item: item} do
+      {:ok, first} = Catalogue.create_catalogue(%{name: "UnitFirstRef", kind: "standard"})
+      {:ok, second} = Catalogue.create_catalogue(%{name: "UnitSecondRef", kind: "standard"})
+      {:ok, view, _html} = live(conn, "/en/admin/catalogues/items/#{item.uuid}/edit")
+
+      view |> element(rule_checkbox(first)) |> render_click()
+      view |> element(rule_checkbox(second)) |> render_click()
+
+      for ref <- [first, second] do
+        assert has_element?(view, ~s(#rule-unit-#{ref.uuid}[name="rule_unit[#{ref.uuid}]"]))
+      end
+
+      # A value for every row: the rule the event names takes its own.
+      view
+      |> element("#rule-unit-#{first.uuid}")
+      |> render_change(%{"rule_unit" => %{first.uuid => "flat", second.uuid => "percent"}})
+
+      assert has_element?(view, rule_unit(first, "flat"))
+      assert has_element?(view, rule_unit(second, "percent"))
+
+      # The selects' names go along with the item's own fields on save and
+      # leave them alone.
+      view
+      |> form("form[action=\"#\"][phx-submit=save]", item: %{"name" => "Renamed"})
+      |> render_submit()
+
+      assert Catalogue.get_item(item.uuid).name == "Renamed"
+
+      assert item
+             |> Catalogue.list_catalogue_rules()
+             |> Map.new(&{&1.referenced_catalogue_uuid, &1.unit}) ==
+               %{first.uuid => "flat", second.uuid => "percent"}
+    end
+
+    test "a unit change that names no rule leaves the page running",
+         %{conn: conn, item: item} do
+      {:ok, view, _html} = live(conn, "/en/admin/catalogues/items/#{item.uuid}/edit")
+
+      log =
+        capture_log(fn ->
+          render_change(view, "set_catalogue_rule_unit", %{"unit" => "flat-secret"})
+        end)
+
+      assert has_element?(view, "form[phx-submit=save]")
+      assert log =~ "set_catalogue_rule_unit"
+      refute log =~ "flat-secret"
+    end
+
     test "set_catalogue_rule_unit with empty string clears the unit",
          %{conn: conn, item: item} do
       {:ok, view, _html} = live(conn, "/en/admin/catalogues/items/#{item.uuid}/edit")
@@ -124,7 +205,11 @@ defmodule PhoenixKitCatalogue.Web.ComponentsBranchesTest do
 
       # Toggle on first, then set unit to empty string.
       render_click(view, "toggle_catalogue_rule", %{"uuid" => uuid})
-      render_change(view, "set_catalogue_rule_unit", %{"uuid" => uuid, "unit" => ""})
+
+      render_change(view, "set_catalogue_rule_unit", %{
+        "uuid" => uuid,
+        "rule_unit" => %{uuid => ""}
+      })
 
       assigns = :sys.get_state(view.pid).socket.assigns
       assert get_in(assigns.working_rules, [uuid, :unit]) == nil
@@ -138,9 +223,11 @@ defmodule PhoenixKitCatalogue.Web.ComponentsBranchesTest do
       # event should be a no-op.
       before = :sys.get_state(view.pid).socket.assigns.working_rules
 
+      uuid = Ecto.UUID.generate()
+
       render_change(view, "set_catalogue_rule_unit", %{
-        "uuid" => Ecto.UUID.generate(),
-        "unit" => "percent"
+        "uuid" => uuid,
+        "rule_unit" => %{uuid => "percent"}
       })
 
       assert :sys.get_state(view.pid).socket.assigns.working_rules == before

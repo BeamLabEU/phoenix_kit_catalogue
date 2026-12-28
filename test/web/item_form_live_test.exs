@@ -1615,7 +1615,11 @@ defmodule PhoenixKitCatalogue.Web.ItemFormLiveTest do
       {:ok, view, _html} = live(conn, edit_item_url(item.uuid))
 
       render_click(view, "toggle_catalogue_rule", %{"uuid" => kitchen.uuid})
-      render_change(view, "set_catalogue_rule_unit", %{"uuid" => kitchen.uuid, "unit" => "flat"})
+
+      render_change(view, "set_catalogue_rule_unit", %{
+        "uuid" => kitchen.uuid,
+        "rule_unit" => %{kitchen.uuid => "flat"}
+      })
 
       view
       |> form("form[action=\"#\"][phx-submit=save]",
@@ -1641,7 +1645,7 @@ defmodule PhoenixKitCatalogue.Web.ItemFormLiveTest do
 
       render_change(view, "set_catalogue_rule_unit", %{
         "uuid" => kitchen.uuid,
-        "unit" => "bananas"
+        "rule_unit" => %{kitchen.uuid => "bananas"}
       })
 
       view
@@ -1655,7 +1659,7 @@ defmodule PhoenixKitCatalogue.Web.ItemFormLiveTest do
 
       render_change(view, "set_catalogue_rule_unit", %{
         "uuid" => kitchen.uuid,
-        "unit" => "bananas"
+        "rule_unit" => %{kitchen.uuid => "bananas"}
       })
 
       assert {:error, {:live_redirect, %{to: _to}}} =
