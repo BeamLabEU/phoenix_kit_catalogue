@@ -938,8 +938,14 @@ defmodule PhoenixKitCatalogue.Web.ItemFormLive do
     end
   end
 
-  def handle_event("set_catalogue_rule_unit", %{"uuid" => uuid, "unit" => unit}, socket) do
+  def handle_event(
+        "set_catalogue_rule_unit",
+        %{"uuid" => uuid, "rule_unit" => rule_units},
+        socket
+      )
+      when is_map_key(rule_units, uuid) do
     rules = socket.assigns.working_rules
+    unit = rule_units[uuid]
 
     case Map.get(rules, uuid) do
       nil ->
@@ -963,7 +969,10 @@ defmodule PhoenixKitCatalogue.Web.ItemFormLive do
   end
 
   # An event that does not say which rule or which unit changes nothing.
-  def handle_event("set_catalogue_rule_unit", _params, socket), do: {:noreply, socket}
+  def handle_event("set_catalogue_rule_unit", _params, socket) do
+    Logger.warning("set_catalogue_rule_unit without a rule or its unit, ignored")
+    {:noreply, socket}
+  end
 
   def handle_event("clear_catalogue_rules", _params, socket) do
     {:noreply, assign(socket, :working_rules, %{})}

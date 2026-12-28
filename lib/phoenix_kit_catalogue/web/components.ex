@@ -2500,8 +2500,9 @@ defmodule PhoenixKitCatalogue.Web.Components do
       Caller toggles membership in its rules map.
     * `on_set_value` — `%{"uuid" => uuid, "value" => string}` when the
       user edits the amount input.
-    * `on_set_unit` — `%{"uuid" => uuid, "unit" => string}` when the
-      user picks a different unit.
+    * `on_set_unit` — `%{"uuid" => uuid, "rule_unit" => %{uuid => unit}}`
+      when the user picks a different unit. Every row's select has a name of
+      its own (`rule_unit[uuid]`), since all of them may sit in one form.
     * `on_clear` — no params; clear every checked row. Shown only when
       at least one rule is active.
 
@@ -2661,9 +2662,11 @@ defmodule PhoenixKitCatalogue.Web.Components do
           name="value"
         />
         <%!-- The rule travels in the command: for a change event the client
-              takes phx-value-* from the surrounding form, not from here. --%>
+              takes phx-value-* from the surrounding form, not from here. The
+              name is the row's own: the rows share the caller's form, where a
+              shared name keeps only the last row's value. --%>
         <.select
-          name="unit"
+          name={"rule_unit[#{@catalogue.uuid}]"}
           id={"rule-unit-#{@catalogue.uuid}"}
           value={@rule_unit}
           options={Enum.map(@units, &{unit_label(&1), &1})}
