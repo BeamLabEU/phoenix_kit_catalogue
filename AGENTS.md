@@ -246,6 +246,14 @@ Repo-local aliases:
   component's own hook: `ItemPicker` debounces and pushes `query_change` itself
   and `stopPropagation`s the input's `input`/`change`. Tests then drive it with
   `render_hook("query_change", …)`, never `render_change`.
+- For a change event the LiveView client reads `phx-value-*` from the FORM
+  element, never from the field, and a field's own `phx-change` sends only the
+  values under that field's name. So a per-row field inside a shared form names
+  its row in the command (`JS.push(event, value: %{uuid: …})`) and has a name of
+  its own (`thing[uuid]`); with a shared name the last row's value wins. A test
+  that calls `render_change(view, event, params)` with hand-written params
+  cannot see either mistake: go through `element/2`, and assert the rendered
+  `phx-change` and `name`.
 - A dropdown that a scrolling or `overflow-hidden` ancestor can clip belongs in
   the top layer, not under a `z-50`: render it as a `popover` anchored with
   `Browse.popover_anchor/1` (`anchor-name` on the trigger, `position-anchor` +
