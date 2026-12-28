@@ -117,6 +117,40 @@ defmodule PhoenixKitCatalogue.Web.ComponentsBranchesTest do
       assert :sys.get_state(view.pid).socket.assigns.working_rules[ref.uuid].value == nil
     end
 
+    # A change event does not carry the field's own phx-value-*: the browser
+    # client takes them from the surrounding form element only. So the event
+    # itself has to name the rule.
+    test "the unit select's change event names its rule", %{conn: conn, item: item} do
+      {:ok, ref} = Catalogue.create_catalogue(%{name: "UnitEventRef", kind: "standard"})
+      {:ok, view, _html} = live(conn, "/en/admin/catalogues/items/#{item.uuid}/edit")
+
+      view |> element(rule_checkbox(ref)) |> render_click()
+
+      [command] =
+        view
+        |> render()
+        |> LazyHTML.from_fragment()
+        |> LazyHTML.query("#rule-unit-#{ref.uuid}")
+        |> LazyHTML.attribute("phx-change")
+
+      assert [["push", %{"event" => "set_catalogue_rule_unit", "value" => value}]] =
+               JSON.decode!(command)
+
+      assert value == %{"uuid" => ref.uuid}
+
+      view |> element("#rule-unit-#{ref.uuid}") |> render_change(%{"unit" => "flat"})
+      assert has_element?(view, rule_unit(ref, "flat"))
+    end
+
+    test "a unit change that names no rule leaves the page running",
+         %{conn: conn, item: item} do
+      {:ok, view, _html} = live(conn, "/en/admin/catalogues/items/#{item.uuid}/edit")
+
+      render_change(view, "set_catalogue_rule_unit", %{"_target" => ["unit"], "unit" => "flat"})
+
+      assert has_element?(view, "form[phx-submit=save]")
+    end
+
     test "set_catalogue_rule_unit with empty string clears the unit",
          %{conn: conn, item: item} do
       {:ok, view, _html} = live(conn, "/en/admin/catalogues/items/#{item.uuid}/edit")

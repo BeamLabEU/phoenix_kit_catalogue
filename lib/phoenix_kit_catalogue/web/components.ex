@@ -2660,6 +2660,8 @@ defmodule PhoenixKitCatalogue.Web.Components do
           phx-value-uuid={@catalogue.uuid}
           name="value"
         />
+        <%!-- The rule travels in the command: for a change event the client
+              takes phx-value-* from the surrounding form, not from here. --%>
         <.select
           name="unit"
           id={"rule-unit-#{@catalogue.uuid}"}
@@ -2667,8 +2669,7 @@ defmodule PhoenixKitCatalogue.Web.Components do
           options={Enum.map(@units, &{unit_label(&1), &1})}
           class="select-sm w-28"
           disabled={not @checked?}
-          phx-change={@on_set_unit}
-          phx-value-uuid={@catalogue.uuid}
+          phx-change={JS.push(@on_set_unit, value: %{uuid: @catalogue.uuid})}
         />
       </div>
     </div>

@@ -962,6 +962,9 @@ defmodule PhoenixKitCatalogue.Web.ItemFormLive do
     end
   end
 
+  # An event that does not say which rule or which unit changes nothing.
+  def handle_event("set_catalogue_rule_unit", _params, socket), do: {:noreply, socket}
+
   def handle_event("clear_catalogue_rules", _params, socket) do
     {:noreply, assign(socket, :working_rules, %{})}
   end
