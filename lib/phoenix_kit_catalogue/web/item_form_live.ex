@@ -362,7 +362,8 @@ defmodule PhoenixKitCatalogue.Web.ItemFormLive do
     |> adjust_multilang_for_item(item)
     |> assign_attribute_state(item, action)
     |> assign_ai_translation("catalogue_item", if(action == :edit, do: item, else: nil))
-    |> assign(:recovery_round, 0)
+    # Fields a recovery drew anew, by the mark in their id.
+    |> assign(:redrawn, %{})
     |> assign_recovery_base()
   end
 
@@ -949,7 +950,11 @@ defmodule PhoenixKitCatalogue.Web.ItemFormLive do
     {:noreply, assign(socket, :working_rules, working_rules)}
   end
 
-  def handle_event("set_catalogue_rule_value", %{"uuid" => uuid, "value" => raw}, socket) do
+  def handle_event(
+        "set_catalogue_rule_value",
+        %{"uuid" => uuid, "value" => raw} = params,
+        socket
+      ) do
     rules = socket.assigns.working_rules
 
     case Map.get(rules, uuid) do
@@ -957,9 +962,17 @@ defmodule PhoenixKitCatalogue.Web.ItemFormLive do
         {:noreply, socket}
 
       entry ->
-        new_value = parse_decimal_or_nil(raw)
-        working_rules = Map.put(rules, uuid, %{entry | value: new_value})
-        {:noreply, assign(socket, :working_rules, working_rules)}
+        # Chromium blurs a focused field it removes. A blur from the one a
+        # recovery replaced carries the old page's value, and not the mark.
+        mark = socket.assigns.redrawn["rule_value:" <> uuid]
+
+        if params["mark"] == (mark && Integer.to_string(mark)) do
+          new_value = parse_decimal_or_nil(raw)
+          working_rules = Map.put(rules, uuid, %{entry | value: new_value})
+          {:noreply, assign(socket, :working_rules, working_rules)}
+        else
+          {:noreply, socket}
+        end
     end
   end
 
@@ -2078,9 +2091,10 @@ defmodule PhoenixKitCatalogue.Web.ItemFormLive do
     socket
     |> assign(result.assigns)
     |> assign(:recovery_base, result.base)
-    # LiveView leaves a focused input as it is; a new id makes it take the
-    # value the server renders.
-    |> update(:recovery_round, &(&1 + 1))
+    |> update(
+      :redrawn,
+      &Map.merge(&1, Map.new(result.redraw, fn f -> {f, System.unique_integer([:positive])} end))
+    )
     |> threads_follow_adds(adds)
     |> assign_catalogue_item_type()
     |> put_recovery_flash(result)
@@ -2125,8 +2139,12 @@ defmodule PhoenixKitCatalogue.Web.ItemFormLive do
     )
   end
 
-  defp input_suffix(0), do: ""
-  defp input_suffix(round), do: "-r#{round}"
+  defp id_mark(redrawn, field) do
+    case redrawn do
+      %{^field => mark} -> "-#{mark}"
+      _ -> ""
+    end
+  end
 
   defp supplier_rows(assigns) do
     SupplierDraft.rows(assigns.supplier_draft, assigns.supplier_infos, assigns.all_suppliers)
@@ -4234,7 +4252,7 @@ defmodule PhoenixKitCatalogue.Web.ItemFormLive do
                 rules={@working_rules}
                 item_default_value={Ecto.Changeset.get_field(@changeset, :default_value)}
                 on_reorder={if length(@rule_candidates) > 1, do: "reorder_catalogue_rules"}
-                input_suffix={input_suffix(@recovery_round)}
+                redrawn={@redrawn}
               />
             </div>
 
@@ -4820,7 +4838,7 @@ defmodule PhoenixKitCatalogue.Web.ItemFormLive do
                         <div class="join">
                           <.field_input
                             field={Catalogue.supplier_builtin_field("unit_cost")}
-                            id={"supplier-cost-#{row.key}#{input_suffix(@recovery_round)}"}
+                            id={"supplier-cost-#{row.key}#{id_mark(@redrawn, "unit_cost:#{row.key}")}"}
                             name={"supplier_rows[#{row.key}][unit_cost]"}
                             value={row.unit_cost}
                             size="sm"
@@ -4829,7 +4847,7 @@ defmodule PhoenixKitCatalogue.Web.ItemFormLive do
                           />
                           <input
                             type="text"
-                            id={"supplier-currency-#{row.key}#{input_suffix(@recovery_round)}"}
+                            id={"supplier-currency-#{row.key}#{id_mark(@redrawn, "currency:#{row.key}")}"}
                             name={"supplier_rows[#{row.key}][currency]"}
                             value={row.currency}
                             disabled={row.removed?}

@@ -217,8 +217,8 @@ defmodule PhoenixKitCatalogue.Web.ItemFormRecoveryTest do
           put_field(params, ["rule_value", c.kitchen.uuid], "9")
         end)
 
-      # The focused input is replaced, so it shows what the server holds.
-      assert has_element?(view, "#rule-value-#{c.kitchen.uuid}-r1[value='9']")
+      # The server holds what the field shows: same id, so the cursor stays.
+      assert has_element?(view, "#rule-value-#{c.kitchen.uuid}[value='9']")
 
       save(view)
       assert saved_rules(c.item) == [{c.kitchen.uuid, "9", "percent"}]
@@ -263,6 +263,71 @@ defmodule PhoenixKitCatalogue.Web.ItemFormRecoveryTest do
 
       assert saved_rules(c.item) ==
                [{c.kitchen.uuid, "4", "percent"}, {c.hardware.uuid, "2", "flat"}]
+    end
+
+    test "a field whose value changed elsewhere is drawn anew, and its old blur writes nothing",
+         %{conn: conn} = c do
+      put_rules!(c.item, [{c.kitchen, "1", "percent"}])
+      view = open(conn, edit_url(c.item))
+      dropped = page(view)
+      put_rules!(c.item, [{c.kitchen, "4", "percent"}])
+
+      view = reconnect(conn, edit_url(c.item), dropped)
+      refute has_element?(view, "#rule-value-#{c.kitchen.uuid}")
+
+      # What Chromium sends when it removes the focused field: the old value.
+      type_value(view, c.kitchen, "1")
+      save(view)
+      assert saved_rules(c.item) == [{c.kitchen.uuid, "4", "percent"}]
+    end
+
+    test "the field drawn anew takes what is typed into it", %{conn: conn} = c do
+      put_rules!(c.item, [{c.kitchen, "1", "percent"}])
+      view = open(conn, edit_url(c.item))
+      dropped = page(view)
+      put_rules!(c.item, [{c.kitchen, "4", "percent"}])
+      view = reconnect(conn, edit_url(c.item), dropped)
+
+      view
+      |> element("input[phx-blur=set_catalogue_rule_value][phx-value-uuid='#{c.kitchen.uuid}']")
+      |> render_blur(%{"value" => "6"})
+
+      save(view)
+      assert saved_rules(c.item) == [{c.kitchen.uuid, "6", "percent"}]
+    end
+
+    test "a saved rule of a catalogue trashed meanwhile stays, as without a reconnect",
+         %{conn: conn} = c do
+      put_rules!(c.item, [{c.kitchen, "1", "percent"}])
+      view = open(conn, edit_url(c.item))
+      tick(view, c.hardware)
+      dropped = page(view)
+      {:ok, _} = Catalogue.trash_catalogue(c.kitchen)
+
+      view = reconnect(conn, edit_url(c.item), dropped)
+
+      refute render(view) =~ @rules_gone
+      save(view)
+
+      assert Enum.sort(saved_rules(c.item)) ==
+               Enum.sort([{c.kitchen.uuid, "1", "percent"}, {c.hardware.uuid, nil, "percent"}])
+    end
+
+    test "the client's _unused_ keys change nothing", %{conn: conn} = c do
+      put_rules!(c.item, [{c.kitchen, "1", "percent"}])
+      view = open(conn, edit_url(c.item))
+
+      view =
+        reconnect(conn, edit_url(c.item), page(view), fn params ->
+          params
+          |> put_field(["rule_value", "_unused_" <> c.kitchen.uuid], "")
+          |> put_field(["rule_on", "_unused_" <> c.hardware.uuid], "")
+        end)
+
+      refute render(view) =~ @elsewhere
+      assert has_element?(view, "#rule-value-#{c.kitchen.uuid}")
+      save(view)
+      assert saved_rules(c.item) == [{c.kitchen.uuid, "1", "percent"}]
     end
 
     test "changed here and elsewhere: the page wins, and says so", %{conn: conn} = c do
@@ -421,6 +486,21 @@ defmodule PhoenixKitCatalogue.Web.ItemFormRecoveryTest do
       save(view)
 
       assert [%{supplier_sku: "AC-007"}] = ItemSupplierInfos.list_for_item(c.item.uuid)
+    end
+
+    test "an untouched row's _unused_ keys change nothing", %{conn: conn} = c do
+      supplier_info!(c.item, c.acme, "10")
+      view = open(conn, edit_url(c.item))
+
+      view =
+        reconnect(conn, edit_url(c.item), page(view), fn params ->
+          put_field(params, ["supplier_rows", c.acme.uuid, "_unused_unit_cost"], "")
+        end)
+
+      refute render(view) =~ @elsewhere
+      assert has_element?(view, "#supplier-cost-#{c.acme.uuid}")
+      save(view)
+      assert saved_costs(c.item) == %{c.acme.uuid => {"10", true}}
     end
 
     test "a price nobody touched here is read fresh", %{conn: conn} = c do

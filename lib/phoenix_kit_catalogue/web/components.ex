@@ -2554,10 +2554,10 @@ defmodule PhoenixKitCatalogue.Web.Components do
   attr(:id, :string, default: "catalogue-rules-picker")
   attr(:class, :string, default: "")
 
-  attr(:input_suffix, :string,
-    default: "",
+  attr(:redrawn, :map,
+    default: %{},
     doc:
-      "Appended to the row inputs' ids; a new one makes a focused input take the rendered value"
+      "Marks by `rule_value:<uuid>` / `rule_unit:<uuid>`. A marked field gets a new id, so a focused one takes the rendered value; the value field also sends its mark"
   )
 
   def catalogue_rules_picker(assigns) do
@@ -2602,7 +2602,8 @@ defmodule PhoenixKitCatalogue.Web.Components do
             default_placeholder={@default_placeholder}
             units={@units}
             draggable={not is_nil(@on_reorder)}
-            input_suffix={@input_suffix}
+            value_mark={@redrawn["rule_value:" <> cat.uuid]}
+            unit_mark={@redrawn["rule_unit:" <> cat.uuid]}
             on_toggle={@on_toggle}
             on_set_value={@on_set_value}
             on_set_unit={@on_set_unit}
@@ -2618,7 +2619,8 @@ defmodule PhoenixKitCatalogue.Web.Components do
   attr(:default_placeholder, :string, default: "")
   attr(:units, :list, required: true)
   attr(:draggable, :boolean, default: false)
-  attr(:input_suffix, :string, default: "")
+  attr(:value_mark, :integer, default: nil)
+  attr(:unit_mark, :integer, default: nil)
   attr(:on_toggle, :string, required: true)
   attr(:on_set_value, :string, required: true)
   attr(:on_set_unit, :string, required: true)
@@ -2678,7 +2680,8 @@ defmodule PhoenixKitCatalogue.Web.Components do
           placeholder={@default_placeholder}
           phx-blur={@on_set_value}
           phx-value-uuid={@catalogue.uuid}
-          id={"rule-value-#{@catalogue.uuid}#{@input_suffix}"}
+          id={"rule-value-#{@catalogue.uuid}#{@value_mark && "-#{@value_mark}"}"}
+          phx-value-mark={@value_mark}
           name={"rule_value[#{@catalogue.uuid}]"}
         />
         <%!-- The rule travels in the command: for a change event the client
@@ -2687,7 +2690,7 @@ defmodule PhoenixKitCatalogue.Web.Components do
               shared name keeps only the last row's value. --%>
         <.select
           name={"rule_unit[#{@catalogue.uuid}]"}
-          id={"rule-unit-#{@catalogue.uuid}#{@input_suffix}"}
+          id={"rule-unit-#{@catalogue.uuid}#{@unit_mark && "-#{@unit_mark}"}"}
           value={@rule_unit}
           options={Enum.map(@units, &{unit_label(&1), &1})}
           class="select-sm w-28"

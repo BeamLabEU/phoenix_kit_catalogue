@@ -29,12 +29,13 @@ defmodule PhoenixKitCatalogue.Web.ItemFormRecovery do
   alias PhoenixKitCatalogue.Web.SupplierDraft
 
   @value_keys ~w(unit_cost currency supplier_sku lead_time_days min_order_qty cost_unit pack_size)
-  @number_keys ~w(unit_cost lead_time_days min_order_qty pack_size)
+  @number_keys ~w(unit_cost lead_time_days min_order_qty pack_size value)
 
   @type dropped :: :rules | :suppliers | :location
   @type result :: %{
           assigns: keyword(),
           base: map(),
+          redraw: [String.t()],
           dropped: [dropped()],
           changed_elsewhere?: boolean()
         }
@@ -106,13 +107,15 @@ defmodule PhoenixKitCatalogue.Web.ItemFormRecovery do
       %{"rules" => %{}, "suppliers" => %{}} = loaded ->
         fresh = base(assigns)
 
-        result = %{assigns: [], base: fresh, dropped: [], changed_elsewhere?: false}
+        result = %{assigns: [], base: fresh, redraw: [], dropped: [], changed_elsewhere?: false}
 
-        {:ok,
-         result
-         |> restore_rules(assigns, params, loaded, fresh)
-         |> restore_suppliers(assigns, params, loaded, fresh)
-         |> restore_location(assigns, recover["location"], loaded, fresh)}
+        result =
+          result
+          |> restore_rules(assigns, params, loaded, fresh)
+          |> restore_suppliers(assigns, params, loaded, fresh)
+          |> restore_location(assigns, recover["location"], loaded, fresh)
+
+        {:ok, %{result | redraw: redrawn(Map.merge(assigns, Map.new(result.assigns)), params)}}
 
       _ ->
         :none
@@ -133,13 +136,17 @@ defmodule PhoenixKitCatalogue.Web.ItemFormRecovery do
 
     if rules_differ?(loaded["rules"], page, screen_state, checked) do
       candidates = MapSet.new(assigns.rule_candidates, & &1.uuid)
-      {here, gone} = Enum.split_with(screen, fn {uuid, _} -> MapSet.member?(candidates, uuid) end)
+      {listed, gone} = Enum.split_with(page, &MapSet.member?(candidates, &1))
+      here = Map.take(Map.new(screen), listed)
+      started = loaded["rules"]["on"] || %{}
 
-      working = assigns.working_rules |> Map.drop(page) |> Map.merge(Map.new(here))
+      # A rule for a catalogue trashed meanwhile is saved with the others, as
+      # it is without a reconnect. Only an untick takes it out.
+      unticked = Enum.filter(gone, &(Map.has_key?(started, &1) and &1 not in checked))
+      working = assigns.working_rules |> Map.drop(listed ++ unticked) |> Map.merge(here)
+      lost? = Enum.any?(gone, &(&1 in checked and screen_state[&1] != started[&1]))
 
-      order =
-        Enum.filter(page, &MapSet.member?(candidates, &1)) ++
-          Enum.reject(assigns.rule_candidate_order, &(&1 in page))
+      order = page ++ Enum.reject(assigns.rule_candidate_order, &(&1 in page))
 
       db_state = Map.take(fresh["rules"]["on"], page)
       db_order = Enum.filter(fresh["rules"]["rows"], &Map.has_key?(db_state, &1))
@@ -152,7 +159,7 @@ defmodule PhoenixKitCatalogue.Web.ItemFormRecovery do
       result
       |> put_assigns(working_rules: working, rule_candidate_order: order)
       |> keep_base("rules", loaded)
-      |> drop_note(:rules, gone != [])
+      |> drop_note(:rules, lost?)
       |> elsewhere(elsewhere?)
     else
       result
@@ -192,6 +199,46 @@ defmodule PhoenixKitCatalogue.Web.ItemFormRecovery do
   end
 
   defp in_common(list, other), do: Enum.filter(list, &(&1 in other))
+
+  # ── Fields drawn anew ────────────────────────────────────────────────
+
+  # LiveView leaves a focused field as it is, so a field that no longer holds
+  # what the server does needs a new id. Only those: the others keep their
+  # cursor.
+  defp redrawn(assigns, params) do
+    shown = map(params["rule_shown"])
+    staged = map(decode(params["recover"]["draft"]))
+    typed_rows = map(params["supplier_rows"])
+
+    values =
+      for {uuid, raw} <- map(params["rule_value"]),
+          differs?(
+            "value",
+            typed(raw, shown[uuid]),
+            get_in(assigns.working_rules, [uuid, :value])
+          ),
+          do: "rule_value:" <> uuid
+
+    units =
+      for {uuid, unit} <- map(params["rule_unit"]),
+          unit != get_in(assigns.working_rules, [uuid, :unit]),
+          do: "rule_unit:" <> uuid
+
+    rows =
+      SupplierDraft.rows(assigns.supplier_draft, assigns.supplier_infos, assigns.all_suppliers)
+
+    suppliers =
+      for row <- rows,
+          {key, now} <- [{"unit_cost", row.unit_cost}, {"currency", row.currency}],
+          page <- [map(typed_rows[row.key])],
+          Map.has_key?(page, key),
+          differs?(key, typed(page[key], map(staged["shown"])[row.key]), now),
+          do: "#{key}:#{row.key}"
+
+    values ++ units ++ suppliers
+  end
+
+  defp differs?(key, one, other), do: canonical(key, one) != canonical(key, other)
 
   # ── Suppliers ────────────────────────────────────────────────────────
 
