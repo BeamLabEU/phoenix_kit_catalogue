@@ -296,6 +296,39 @@ defmodule PhoenixKitCatalogue.Web.ItemFormRecoveryTest do
       assert saved_rules(c.item) == [{c.kitchen.uuid, "6", "percent"}]
     end
 
+    test "a blur with no mark, or another's, writes nothing to a redrawn field",
+         %{conn: conn} = c do
+      put_rules!(c.item, [{c.kitchen, "1", "percent"}])
+      view = open(conn, edit_url(c.item))
+      dropped = page(view)
+      put_rules!(c.item, [{c.kitchen, "4", "percent"}])
+      view = reconnect(conn, edit_url(c.item), dropped)
+
+      for mark <- [%{}, %{"mark" => "1"}, %{"mark" => ""}, %{"mark" => %{"a" => "b"}}] do
+        render_hook(
+          view,
+          "set_catalogue_rule_value",
+          Map.merge(%{"uuid" => c.kitchen.uuid, "value" => "1"}, mark)
+        )
+      end
+
+      assert has_element?(view, "#item-form")
+      save(view)
+      assert saved_rules(c.item) == [{c.kitchen.uuid, "4", "percent"}]
+    end
+
+    test "leaving a value field writes it on a page that never reconnected", %{conn: conn} = c do
+      put_rules!(c.item, [{c.kitchen, "1", "percent"}])
+      view = open(conn, edit_url(c.item))
+
+      view
+      |> element("#rule-value-#{c.kitchen.uuid}")
+      |> render_blur(%{"value" => "8"})
+
+      save(view)
+      assert saved_rules(c.item) == [{c.kitchen.uuid, "8", "percent"}]
+    end
+
     test "a saved rule of a catalogue trashed meanwhile stays, as without a reconnect",
          %{conn: conn} = c do
       put_rules!(c.item, [{c.kitchen, "1", "percent"}])
