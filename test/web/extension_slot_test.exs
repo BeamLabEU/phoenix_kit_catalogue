@@ -26,8 +26,16 @@ defmodule PhoenixKitCatalogue.Web.ExtensionSlotTest do
   # — strips the per-mount CSRF token, LiveView session/static tokens,
   # random `phx-*` DOM/upload-ref ids, and the item's UUID, none of which
   # are stable across test runs.
+  # `<.form>` writes its `phx-` attributes out of a map, in an order that
+  # can differ between runs.
+  defp sort_attributes(tag) do
+    attributes = ~r/[\w-]+="[^"]*"/ |> Regex.scan(tag) |> List.flatten() |> Enum.sort()
+    "<form #{Enum.join(attributes, " ")}>"
+  end
+
   defp normalize(html) do
     html
+    |> String.replace(~r/<form [^>]*id="item-form">/, &sort_attributes/1)
     |> String.replace(~r/data-phx-session="[^"]*"/, ~s(data-phx-session="S"))
     |> String.replace(~r/data-phx-static="[^"]*"/, ~s(data-phx-static="S"))
     |> String.replace(~r/name="csrf-token" content="[^"]*"/, ~s(name="csrf-token" content="C"))

@@ -20,7 +20,10 @@ defmodule PhoenixKitCatalogue.Web.ComponentsBranchesTest do
   # Each rule is one row of the item form's rules picker, found by the
   # catalogue it points at: a checkbox, the value field and the unit select.
   defp rule_checkbox(ref), do: ~s(input[type="checkbox"][phx-value-uuid="#{ref.uuid}"])
-  defp rule_value(ref), do: ~s(input[name="value"][phx-value-uuid="#{ref.uuid}"])
+
+  defp rule_value(ref),
+    do: ~s(input[name="rule_value[#{ref.uuid}]"][phx-value-uuid="#{ref.uuid}"])
+
   defp rule_unit(ref, unit), do: ~s(#rule-unit-#{ref.uuid} option[value="#{unit}"][selected])
 
   describe "smart-catalogue ItemFormLive — rules render branches" do
@@ -28,7 +31,7 @@ defmodule PhoenixKitCatalogue.Web.ComponentsBranchesTest do
       {:ok, view, html} = live(conn, "/en/admin/catalogues/items/#{item.uuid}/edit")
 
       assert html =~ "No other catalogues available to reference yet."
-      refute has_element?(view, ~s(input[name="value"][phx-blur="set_catalogue_rule_value"]))
+      refute has_element?(view, ~s(input[phx-blur="set_catalogue_rule_value"]))
     end
 
     test "a rule's stored value shows without its trailing zeros, beside its unit",

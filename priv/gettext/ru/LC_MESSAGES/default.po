@@ -4153,3 +4153,12 @@ msgstr "Значение правила должно быть числом от 
 
 msgid "The item saved, but its rules did not. Check the rules and save again."
 msgstr "Позиция сохранена, но её правила — нет. Проверьте правила и сохраните снова."
+
+msgid "Rules for catalogues that are no longer available were not restored."
+msgstr "Правила для каталогов, которые больше недоступны, не восстановлены."
+
+msgid "Changes for suppliers that are no longer available were not restored."
+msgstr "Изменения для поставщиков, которые больше недоступны, не восстановлены."
+
+msgid "This item was changed elsewhere while the connection was down. Your unsaved changes are shown; check them before saving."
+msgstr "Пока не было связи, эту позицию изменили в другом месте. Показаны ваши несохранённые изменения; проверьте их перед сохранением."

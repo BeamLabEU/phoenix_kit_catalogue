@@ -4144,3 +4144,12 @@ msgstr ""
 
 msgid "The item saved, but its rules did not. Check the rules and save again."
 msgstr ""
+
+msgid "Rules for catalogues that are no longer available were not restored."
+msgstr ""
+
+msgid "Changes for suppliers that are no longer available were not restored."
+msgstr ""
+
+msgid "This item was changed elsewhere while the connection was down. Your unsaved changes are shown; check them before saving."
+msgstr ""

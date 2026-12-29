@@ -4138,3 +4138,12 @@ msgstr "Reegli väärtus peab olema arv vahemikus 0 kuni 99999999. Midagi ei sal
 
 msgid "The item saved, but its rules did not. Check the rules and save again."
 msgstr "Toode salvestati, kuid selle reegleid mitte. Kontrollige reegleid ja salvestage uuesti."
+
+msgid "Rules for catalogues that are no longer available were not restored."
+msgstr "Reegleid kataloogide jaoks, mis pole enam saadaval, ei taastatud."
+
+msgid "Changes for suppliers that are no longer available were not restored."
+msgstr "Muudatusi tarnijate jaoks, kes pole enam saadaval, ei taastatud."
+
+msgid "This item was changed elsewhere while the connection was down. Your unsaved changes are shown; check them before saving."
+msgstr "Seda artiklit muudeti mujal, kui ühendus oli katkenud. Näidatakse teie salvestamata muudatusi; kontrollige need enne salvestamist üle."

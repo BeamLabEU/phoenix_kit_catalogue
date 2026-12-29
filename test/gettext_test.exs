@@ -62,6 +62,16 @@ defmodule PhoenixKitCatalogue.GettextTest do
           # containing filter when items search mode replaced it,
           # 2026-08-29.)
           #
+          # The item form after a reconnect:
+          {"Rules for catalogues that are no longer available were not restored.",
+           "Правила для каталогов, которые больше недоступны, не восстановлены.",
+           "Reegleid kataloogide jaoks, mis pole enam saadaval, ei taastatud."},
+          {"Changes for suppliers that are no longer available were not restored.",
+           "Изменения для поставщиков, которые больше недоступны, не восстановлены.",
+           "Muudatusi tarnijate jaoks, kes pole enam saadaval, ei taastatud."},
+          {"This item was changed elsewhere while the connection was down. Your unsaved changes are shown; check them before saving.",
+           "Пока не было связи, эту позицию изменили в другом месте. Показаны ваши несохранённые изменения; проверьте их перед сохранением.",
+           "Seda artiklit muudeti mujal, kui ühendus oli katkenud. Näidatakse teie salvestamata muudatusi; kontrollige need enne salvestamist üle."},
           # The item form's hints and the import's failed supplier rows:
           {"Only these numbers feed the item's area, volume and the size filter. Width, Height and Depth added as metadata are free text and are not used for them.",
            "Только эти числа используются для площади, объёма и фильтра по размеру. Ширина, высота и глубина, добавленные как метаданные, — свободный текст и здесь не учитываются.",
