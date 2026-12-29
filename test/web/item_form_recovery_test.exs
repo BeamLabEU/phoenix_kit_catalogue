@@ -11,6 +11,7 @@ defmodule PhoenixKitCatalogue.Web.ItemFormRecoveryTest do
 
   alias PhoenixKitCatalogue.Catalogue
   alias PhoenixKitCatalogue.Catalogue.ItemSupplierInfos
+  alias Plug.Conn.Query
 
   @base "/en/admin/catalogues"
 
@@ -53,37 +54,39 @@ defmodule PhoenixKitCatalogue.Web.ItemFormRecoveryTest do
   defp form_params(html) do
     form = html |> LazyHTML.from_fragment() |> LazyHTML.query("#item-form")
 
-    inputs =
-      for input <- LazyHTML.query(form, "input"),
-          attrs = attrs(input),
+    ~w(input select textarea)
+    |> Enum.flat_map(fn tag ->
+      for node <- LazyHTML.query(form, tag),
+          attrs = attrs(node),
           name = attrs["name"],
           not Map.has_key?(attrs, "disabled"),
-          type = attrs["type"] || "text",
-          type not in ~w(file submit button reset image),
-          type not in ~w(checkbox radio) or Map.has_key?(attrs, "checked") do
-        {name, attrs["value"] || if(type in ~w(checkbox radio), do: "on", else: "")}
-      end
-
-    selects =
-      for select <- LazyHTML.query(form, "select"),
-          attrs = attrs(select),
-          name = attrs["name"],
-          not Map.has_key?(attrs, "disabled") do
-        options = select |> LazyHTML.query("option") |> Enum.map(&attrs/1)
-        chosen = Enum.find(options, &Map.has_key?(&1, "selected")) || List.first(options) || %{}
-        {name, chosen["value"] || ""}
-      end
-
-    textareas =
-      for textarea <- LazyHTML.query(form, "textarea"),
-          attrs = attrs(textarea),
-          name = attrs["name"],
-          not Map.has_key?(attrs, "disabled") do
-        {name, textarea |> LazyHTML.text() |> String.replace_prefix("\n", "")}
-      end
-
-    (inputs ++ selects ++ textareas) |> URI.encode_query() |> Plug.Conn.Query.decode()
+          value <- values(tag, node, attrs),
+          do: {name, value}
+    end)
+    |> URI.encode_query()
+    |> Query.decode()
   end
+
+  # What one control sends: nothing, or its value.
+  defp values("input", _node, attrs) do
+    case attrs["type"] || "text" do
+      type when type in ~w(file submit button reset image) -> []
+      type when type in ~w(checkbox radio) -> checked(attrs)
+      _ -> [attrs["value"] || ""]
+    end
+  end
+
+  defp values("select", node, _attrs) do
+    options = node |> LazyHTML.query("option") |> Enum.map(&attrs/1)
+    chosen = Enum.find(options, &Map.has_key?(&1, "selected")) || List.first(options) || %{}
+    [chosen["value"] || ""]
+  end
+
+  defp values("textarea", node, _attrs),
+    do: [node |> LazyHTML.text() |> String.replace_prefix("\n", "")]
+
+  defp checked(%{"checked" => _} = attrs), do: [attrs["value"] || "on"]
+  defp checked(_attrs), do: []
 
   defp attrs(node), do: node |> LazyHTML.attributes() |> List.first() |> Map.new()
 

@@ -256,13 +256,7 @@ defmodule PhoenixKitCatalogue.Web.ItemFormRecovery do
       touched =
         Enum.uniq(changes.adds ++ Map.keys(changes.values) ++ Map.keys(changes.custom))
 
-      base_rows =
-        Enum.reduce(touched, result.base["suppliers"], fn supplier_uuid, rows ->
-          case Map.fetch(loaded["suppliers"], supplier_uuid) do
-            {:ok, row} -> Map.put(rows, supplier_uuid, row)
-            :error -> Map.delete(rows, supplier_uuid)
-          end
-        end)
+      base_rows = keep_started(result.base["suppliers"], loaded["suppliers"], touched)
 
       primary = if changes.primary, do: loaded["primary"], else: fresh["primary"]
 
@@ -275,6 +269,14 @@ defmodule PhoenixKitCatalogue.Web.ItemFormRecovery do
       |> drop_note(:suppliers, dropped?)
       |> elsewhere(elsewhere?)
     end
+  end
+
+  # A row the person changed is compared with what they started from; the
+  # others with what the server has now.
+  defp keep_started(fresh, loaded, touched) do
+    fresh
+    |> Map.drop(touched)
+    |> Map.merge(Map.take(loaded, touched))
   end
 
   # The staged values under what the visible inputs say now.
@@ -302,19 +304,12 @@ defmodule PhoenixKitCatalogue.Web.ItemFormRecovery do
 
   defp supplier_changes(page, loaded) do
     values =
-      for {supplier_uuid, row} <- map(page["values"]), is_binary(supplier_uuid), reduce: %{} do
-        acc ->
-          before = get_in(loaded, ["suppliers", supplier_uuid, "values"]) || %{}
-
-          changed =
-            for {key, value} <- map(row),
-                key in @value_keys,
-                canonical(key, value) != canonical(key, before[key]),
-                into: %{},
-                do: {key, text(value)}
-
-          if changed == %{}, do: acc, else: Map.put(acc, supplier_uuid, changed)
-      end
+      for {supplier_uuid, row} <- map(page["values"]),
+          is_binary(supplier_uuid),
+          changed = changed_values(supplier_uuid, row, loaded),
+          changed != %{},
+          into: %{},
+          do: {supplier_uuid, changed}
 
     custom =
       for {supplier_uuid, fields} <- map(page["custom"]),
@@ -332,6 +327,16 @@ defmodule PhoenixKitCatalogue.Web.ItemFormRecovery do
       values: values,
       custom: custom
     }
+  end
+
+  defp changed_values(supplier_uuid, row, loaded) do
+    before = get_in(loaded, ["suppliers", supplier_uuid, "values"]) || %{}
+
+    for {key, value} <- map(row),
+        key in @value_keys,
+        canonical(key, value) != canonical(key, before[key]),
+        into: %{},
+        do: {key, text(value)}
   end
 
   # The changes made again, on the rows the item has now, through the same
