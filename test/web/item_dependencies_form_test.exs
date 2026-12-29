@@ -75,7 +75,7 @@ defmodule PhoenixKitCatalogue.Web.ItemDependenciesFormTest do
   end
 
   defp row_keys(view) do
-    Regex.scan(~r/id="dependency-row-(\d+)"/, render(view), capture: :all_but_first)
+    Regex.scan(~r/id="dependency-row-([\w-]+)"/, render(view), capture: :all_but_first)
     |> List.flatten()
   end
 
@@ -102,6 +102,37 @@ defmodule PhoenixKitCatalogue.Web.ItemDependenciesFormTest do
       assert has_element?(view, ~s([data-internal-badge="#{ctx.wood.uuid}"]))
       assert has_element?(view, ~s([data-internal-badge="#{ctx.screw.uuid}"]))
       assert has_element?(view, ~s(input[value="by wood type"]))
+    end
+
+    # LiveView recovers this form by sending the old page's fields to the new
+    # process, whose list may not be the one they were typed into.
+    test "a quantity typed before a reconnect never lands on another target",
+         %{conn: conn} = ctx do
+      {:ok, _} =
+        Catalogue.put_item_dependencies(ctx.susan, [
+          %{target: {:item, ctx.screw.uuid}, quantity: 1}
+        ])
+
+      [typed_row] = conn |> open_tab(ctx.susan) |> row_keys()
+
+      {:ok, _} =
+        Catalogue.put_item_dependencies(ctx.susan, [
+          %{target: {:category, ctx.wood.uuid}, quantity: 1}
+        ])
+
+      view = open_tab(conn, ctx.susan)
+
+      render_hook(view, "dependency_change", %{
+        "dependencies" => %{typed_row => %{"quantity" => "8", "note" => ""}}
+      })
+
+      save(view)
+
+      assert [%{target_category_uuid: wood, quantity: quantity}] =
+               Catalogue.list_item_dependencies(ctx.susan)
+
+      assert wood == ctx.wood.uuid
+      assert Decimal.equal?(quantity, 1)
     end
 
     test "adds an item, a category and a catalogue, then saves them in the dragged order",

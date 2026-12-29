@@ -8,9 +8,12 @@ defmodule PhoenixKitCatalogue.Web.DependencyDraft do
   kind, name, place and whether it is trashed or internal) and what the
   admin typed, as typed (`quantity` stays the string until `validate/1`
   reads it, so "2,5" or a half-typed "1." is never rewritten under the
-  cursor). Rows are keyed by a draft-local `key`, never by the target: the
-  form offers a target once, but a list saved before that rule (or written
-  by an import) may still hold one twice.
+  cursor). A row's `key` is its target's uuid, never its position: after a
+  reconnect the browser sends what was typed under the old page's keys to a
+  draft read afresh, and a position would put it on another target when the
+  list changed meanwhile. The form offers a target once, but a list saved
+  before that rule (or written by an import) may still hold one twice; the
+  repeats get a numbered key (`<uuid>-2`).
   """
 
   alias PhoenixKit.Utils.Number
@@ -21,7 +24,7 @@ defmodule PhoenixKitCatalogue.Web.DependencyDraft do
   # `hidden` — the internal categories and everything under them
   # (`Catalogue.internal_category_uuids/0`, read by the caller): a row
   # whose target is one, or is filed in one, is marked internal.
-  defstruct rows: [], next_key: 1, dirty: false, hidden: %{}
+  defstruct rows: [], dirty: false, hidden: %{}
 
   @type kind :: ItemDependency.kind()
 
@@ -41,7 +44,6 @@ defmodule PhoenixKitCatalogue.Web.DependencyDraft do
 
   @type t :: %__MODULE__{
           rows: [row()],
-          next_key: pos_integer(),
           dirty: boolean(),
           hidden: %{optional(String.t()) => true}
         }
@@ -191,7 +193,7 @@ defmodule PhoenixKitCatalogue.Web.DependencyDraft do
 
   defp put_row(draft, kind, record, name_of, values) do
     row = %{
-      key: Integer.to_string(draft.next_key),
+      key: row_key(draft, to_string(record.uuid)),
       kind: kind,
       uuid: to_string(record.uuid),
       catalogue_uuid: catalogue_uuid(kind, record),
@@ -204,7 +206,15 @@ defmodule PhoenixKitCatalogue.Web.DependencyDraft do
       error: nil
     }
 
-    %{draft | rows: draft.rows ++ [row], next_key: draft.next_key + 1}
+    %{draft | rows: draft.rows ++ [row]}
+  end
+
+  defp row_key(draft, uuid) do
+    taken = MapSet.new(draft.rows, & &1.key)
+
+    [uuid]
+    |> Stream.concat(Stream.map(Stream.iterate(2, &(&1 + 1)), &"#{uuid}-#{&1}"))
+    |> Enum.find(&(not MapSet.member?(taken, &1)))
   end
 
   defp catalogue_uuid(:catalogue, record), do: to_string(record.uuid)

@@ -76,12 +76,12 @@ defmodule PhoenixKitCatalogue.Web.DependencyDraftTest do
   test "typed values are kept as typed and clear the row's error" do
     {:error, bad} =
       draft()
-      |> DependencyDraft.put_values(%{"1" => %{"quantity" => "0"}})
+      |> DependencyDraft.put_values(%{"c1" => %{"quantity" => "0"}})
       |> DependencyDraft.validate()
 
     assert %{error: "quantity"} = hd(bad.rows)
 
-    typed = DependencyDraft.put_values(bad, %{"1" => %{"quantity" => "2,5", "note" => "x"}})
+    typed = DependencyDraft.put_values(bad, %{"c1" => %{"quantity" => "2,5", "note" => "x"}})
     assert %{quantity: "2,5", note: "x", error: nil} = hd(typed.rows)
   end
 
@@ -100,7 +100,7 @@ defmodule PhoenixKitCatalogue.Web.DependencyDraftTest do
         ] do
       result =
         draft()
-        |> DependencyDraft.put_values(%{"1" => %{"quantity" => quantity}})
+        |> DependencyDraft.put_values(%{"c1" => %{"quantity" => quantity}})
         |> DependencyDraft.validate()
 
       assert match?({:ok, _}, result) == ok?, quantity
@@ -110,7 +110,7 @@ defmodule PhoenixKitCatalogue.Web.DependencyDraftTest do
 
     assert {:error, %{rows: [%{error: "note"} | _]}} =
              draft()
-             |> DependencyDraft.put_values(%{"1" => %{"note" => long_note}})
+             |> DependencyDraft.put_values(%{"c1" => %{"note" => long_note}})
              |> DependencyDraft.validate()
   end
 
@@ -118,24 +118,33 @@ defmodule PhoenixKitCatalogue.Web.DependencyDraftTest do
     draft = draft()
     keys = Enum.map(draft.rows, & &1.key)
 
-    reordered = DependencyDraft.reorder(draft, ["3", "1", "2"])
-    assert Enum.map(reordered.rows, & &1.key) == ["3", "1", "2"]
+    reordered = DependencyDraft.reorder(draft, ["i1", "c1", "k1"])
+    assert Enum.map(reordered.rows, & &1.key) == ["i1", "c1", "k1"]
     assert reordered.dirty
 
     # Unknown and repeated keys are ignored; rows left out keep their place after.
-    assert Enum.map(DependencyDraft.reorder(draft, ["2", "x", "2"]).rows, & &1.key) ==
-             ["2", "1", "3"]
+    assert Enum.map(DependencyDraft.reorder(draft, ["k1", "x", "k1"]).rows, & &1.key) ==
+             ["k1", "c1", "i1"]
 
     # The same order changes nothing, not even the dirty flag.
     assert DependencyDraft.reorder(draft, keys) == draft
-    assert Enum.map(DependencyDraft.remove(draft, "2").rows, & &1.key) == ["1", "3"]
-    assert DependencyDraft.count(DependencyDraft.remove(draft, "2")) == 2
+    assert Enum.map(DependencyDraft.remove(draft, "k1").rows, & &1.key) == ["c1", "i1"]
+    assert DependencyDraft.count(DependencyDraft.remove(draft, "k1")) == 2
+  end
+
+  test "a row's key names its target, and a target listed twice has two keys" do
+    twice = DependencyDraft.add(draft(), :catalogue, @screws)
+    assert Enum.map(twice.rows, & &1.key) == ["c1", "k1", "i1", "c1-2"]
+
+    # A key freed by a remove is taken again without meeting the one still there.
+    again = twice |> DependencyDraft.remove("c1") |> DependencyDraft.add(:catalogue, @screws)
+    assert Enum.map(again.rows, & &1.key) == ["k1", "i1", "c1-2", "c1"]
   end
 
   test "to_specs hands the context targets and parsed quantities in order" do
     specs =
       draft()
-      |> DependencyDraft.put_values(%{"2" => %{"quantity" => "2,5", "note" => "n"}})
+      |> DependencyDraft.put_values(%{"k1" => %{"quantity" => "2,5", "note" => "n"}})
       |> DependencyDraft.to_specs()
 
     assert [
