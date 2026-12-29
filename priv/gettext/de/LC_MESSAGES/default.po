@@ -4138,3 +4138,12 @@ msgstr "Der Wert einer Regel muss eine Zahl von 0 bis 99999999 sein. Es wurde ni
 
 msgid "The item saved, but its rules did not. Check the rules and save again."
 msgstr "Der Artikel wurde gespeichert, seine Regeln jedoch nicht. Bitte Regeln prüfen und erneut speichern."
+
+msgid "Rules for catalogues that are no longer available were not restored."
+msgstr "Regeln für nicht mehr verfügbare Kataloge wurden nicht wiederhergestellt."
+
+msgid "Changes for suppliers that are no longer available were not restored."
+msgstr "Änderungen für nicht mehr verfügbare Lieferanten wurden nicht wiederhergestellt."
+
+msgid "This item was changed elsewhere while the connection was down. Your unsaved changes are shown; check them before saving."
+msgstr "Dieser Artikel wurde anderswo geändert, während die Verbindung unterbrochen war. Ihre nicht gespeicherten Änderungen werden angezeigt; prüfen Sie sie vor dem Speichern."

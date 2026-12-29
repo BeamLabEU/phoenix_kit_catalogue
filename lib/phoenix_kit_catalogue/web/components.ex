@@ -2554,6 +2554,12 @@ defmodule PhoenixKitCatalogue.Web.Components do
   attr(:id, :string, default: "catalogue-rules-picker")
   attr(:class, :string, default: "")
 
+  attr(:input_suffix, :string,
+    default: "",
+    doc:
+      "Appended to the row inputs' ids; a new one makes a focused input take the rendered value"
+  )
+
   def catalogue_rules_picker(assigns) do
     assigns =
       assigns
@@ -2596,6 +2602,7 @@ defmodule PhoenixKitCatalogue.Web.Components do
             default_placeholder={@default_placeholder}
             units={@units}
             draggable={not is_nil(@on_reorder)}
+            input_suffix={@input_suffix}
             on_toggle={@on_toggle}
             on_set_value={@on_set_value}
             on_set_unit={@on_set_unit}
@@ -2611,6 +2618,7 @@ defmodule PhoenixKitCatalogue.Web.Components do
   attr(:default_placeholder, :string, default: "")
   attr(:units, :list, required: true)
   attr(:draggable, :boolean, default: false)
+  attr(:input_suffix, :string, default: "")
   attr(:on_toggle, :string, required: true)
   attr(:on_set_value, :string, required: true)
   attr(:on_set_unit, :string, required: true)
@@ -2633,6 +2641,15 @@ defmodule PhoenixKitCatalogue.Web.Components do
       ]}
       data-id={@catalogue.uuid}
     >
+      <%!-- In the rows' order, so a form that recovers after a reconnect
+            gets back what the page shows. `rule_shown` tells a zero the
+            browser emptied on focus from an empty value. --%>
+      <input type="hidden" name="rule_order[]" value={@catalogue.uuid} />
+      <input
+        type="hidden"
+        name={"rule_shown[#{@catalogue.uuid}]"}
+        value={PhoenixKit.Utils.Number.format_decimal(@rule_value)}
+      />
       <div
         :if={@draggable}
         class="pk-drag-handle cursor-grab active:cursor-grabbing text-base-content/30 hover:text-base-content/70 select-none"
@@ -2644,6 +2661,8 @@ defmodule PhoenixKitCatalogue.Web.Components do
         <input
           type="checkbox"
           class="checkbox checkbox-sm"
+          name={"rule_on[#{@catalogue.uuid}]"}
+          value="true"
           checked={@checked?}
           phx-click={@on_toggle}
           phx-value-uuid={@catalogue.uuid}
@@ -2659,7 +2678,8 @@ defmodule PhoenixKitCatalogue.Web.Components do
           placeholder={@default_placeholder}
           phx-blur={@on_set_value}
           phx-value-uuid={@catalogue.uuid}
-          name="value"
+          id={"rule-value-#{@catalogue.uuid}#{@input_suffix}"}
+          name={"rule_value[#{@catalogue.uuid}]"}
         />
         <%!-- The rule travels in the command: for a change event the client
               takes phx-value-* from the surrounding form, not from here. The
@@ -2667,7 +2687,7 @@ defmodule PhoenixKitCatalogue.Web.Components do
               shared name keeps only the last row's value. --%>
         <.select
           name={"rule_unit[#{@catalogue.uuid}]"}
-          id={"rule-unit-#{@catalogue.uuid}"}
+          id={"rule-unit-#{@catalogue.uuid}#{@input_suffix}"}
           value={@rule_unit}
           options={Enum.map(@units, &{unit_label(&1), &1})}
           class="select-sm w-28"

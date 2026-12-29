@@ -81,6 +81,7 @@ defmodule PhoenixKitCatalogue.Web.ItemFormLive do
   alias PhoenixKitCatalogue.Schemas.ItemDependency
   alias PhoenixKitCatalogue.Web.DependencyDraft
   alias PhoenixKitCatalogue.Web.HeaderTrail
+  alias PhoenixKitCatalogue.Web.ItemFormRecovery
   alias PhoenixKitCatalogue.Web.ItemLocation
   alias PhoenixKitCatalogue.Web.PlaceTree
   alias PhoenixKitCatalogue.Web.Settings, as: CatalogueSettings
@@ -361,7 +362,13 @@ defmodule PhoenixKitCatalogue.Web.ItemFormLive do
     |> adjust_multilang_for_item(item)
     |> assign_attribute_state(item, action)
     |> assign_ai_translation("catalogue_item", if(action == :edit, do: item, else: nil))
+    |> assign(:recovery_round, 0)
+    |> assign_recovery_base()
   end
+
+  # What the form was loaded with, carried in it for `recover_item`.
+  defp assign_recovery_base(socket),
+    do: assign(socket, :recovery_base, ItemFormRecovery.base(socket.assigns))
 
   # Keeps both :changeset (for <.translatable_field>) and :form (for
   # <.input>/<.select> bindings) in sync — validate and save-error paths
@@ -857,6 +864,24 @@ defmodule PhoenixKitCatalogue.Web.ItemFormLive do
       |> add_extension_error(extension_error)
 
     {:noreply, socket |> assign(:derived_slug, derived_slug) |> assign_changeset(changeset)}
+  end
+
+  # The form's `phx-auto-recover`: what LiveView sends after a reconnect.
+  # The page is `validate`'s, as for any change; then what this form holds
+  # only in memory comes back from the same payload. The supplier inputs
+  # stay out of `validate`: they would pin the old prices over fresh rows.
+  def handle_event("recover_item", params, socket) do
+    case ItemFormRecovery.restore(socket.assigns, params) do
+      {:ok, result} ->
+        {:noreply, socket} =
+          handle_event("validate", Map.delete(params, "supplier_rows"), socket)
+
+        {:noreply, apply_recovery(socket, result)}
+
+      # A page rendered before the form carried any of this.
+      :none ->
+        handle_event("validate", params, socket)
+    end
   end
 
   def handle_event("save", params, socket) do
@@ -1736,6 +1761,9 @@ defmodule PhoenixKitCatalogue.Web.ItemFormLive do
     |> then(fn socket ->
       update(socket, :supplier_draft, &SupplierDraft.reconcile(&1, socket.assigns.supplier_infos))
     end)
+    |> then(fn socket ->
+      update(socket, :recovery_base, &ItemFormRecovery.rebase_suppliers(&1, socket.assigns))
+    end)
     |> assign_comment_threads()
     |> refresh_supplier_history()
   end
@@ -2041,6 +2069,64 @@ defmodule PhoenixKitCatalogue.Web.ItemFormLive do
       _ -> %{}
     end
   end
+
+  # ── Recovery after a reconnect ──────────────────────────────────
+
+  defp apply_recovery(socket, result) do
+    adds = socket.assigns.supplier_draft.adds
+
+    socket
+    |> assign(result.assigns)
+    |> assign(:recovery_base, result.base)
+    # LiveView leaves a focused input as it is; a new id makes it take the
+    # value the server renders.
+    |> update(:recovery_round, &(&1 + 1))
+    |> threads_follow_adds(adds)
+    |> assign_catalogue_item_type()
+    |> put_recovery_flash(result)
+  end
+
+  defp put_recovery_flash(socket, %{dropped: dropped, changed_elsewhere?: elsewhere?}) do
+    messages =
+      Enum.map(dropped, &recovery_dropped_message/1) ++
+        if(elsewhere?, do: [recovery_elsewhere_message()], else: [])
+
+    case messages do
+      [] -> socket
+      messages -> put_flash(socket, :error, Enum.join(messages, " "))
+    end
+  end
+
+  defp recovery_dropped_message(:rules) do
+    Gettext.gettext(
+      PhoenixKitCatalogue.Gettext,
+      "Rules for catalogues that are no longer available were not restored."
+    )
+  end
+
+  defp recovery_dropped_message(:suppliers) do
+    Gettext.gettext(
+      PhoenixKitCatalogue.Gettext,
+      "Changes for suppliers that are no longer available were not restored."
+    )
+  end
+
+  defp recovery_dropped_message(:location) do
+    Gettext.gettext(
+      PhoenixKitCatalogue.Gettext,
+      "That location no longer exists. Choose another."
+    )
+  end
+
+  defp recovery_elsewhere_message do
+    Gettext.gettext(
+      PhoenixKitCatalogue.Gettext,
+      "This item was changed elsewhere while the connection was down. Your unsaved changes are shown; check them before saving."
+    )
+  end
+
+  defp input_suffix(0), do: ""
+  defp input_suffix(round), do: "-r#{round}"
 
   defp supplier_rows(assigns) do
     SupplierDraft.rows(assigns.supplier_draft, assigns.supplier_infos, assigns.all_suppliers)
@@ -2794,6 +2880,8 @@ defmodule PhoenixKitCatalogue.Web.ItemFormLive do
     )
     |> assign_comment_threads()
     |> assign(location_target: target, location_target_path: target_path)
+    # Rules and rows are the saved ones again.
+    |> assign_recovery_base()
   end
 
   # One error flash for everything that did not save after the item did.
@@ -3786,7 +3874,30 @@ defmodule PhoenixKitCatalogue.Web.ItemFormLive do
         class={@current_tab != :dependencies && "hidden"}
       />
 
-      <.form for={@form} id="item-form" action="#" phx-change="validate" phx-submit="save">
+      <.form
+        for={@form}
+        id="item-form"
+        action="#"
+        phx-change="validate"
+        phx-submit="save"
+        phx-auto-recover="recover_item"
+      >
+        <%!-- What the form holds only in memory, for `recover_item` — see
+             ItemFormRecovery. --%>
+        <input type="hidden" name="recover[base]" value={JSON.encode!(@recovery_base)} />
+        <input
+          type="hidden"
+          name="recover[draft]"
+          value={
+            JSON.encode!(
+              ItemFormRecovery.draft(
+                @supplier_draft,
+                SupplierDraft.rows(@supplier_draft, @supplier_infos, @all_suppliers)
+              )
+            )
+          }
+        />
+        <input type="hidden" name="recover[location]" value={@location_target} />
         <div class={"card bg-base-100 shadow-lg #{if @current_tab != :details, do: "hidden"}"}>
           <%!-- Bundled tabs + AI row (phoenix_kit_ai's canonical placement). --%>
           <.ai_multilang_tabs
@@ -4123,6 +4234,7 @@ defmodule PhoenixKitCatalogue.Web.ItemFormLive do
                 rules={@working_rules}
                 item_default_value={Ecto.Changeset.get_field(@changeset, :default_value)}
                 on_reorder={if length(@rule_candidates) > 1, do: "reorder_catalogue_rules"}
+                input_suffix={input_suffix(@recovery_round)}
               />
             </div>
 
@@ -4708,7 +4820,7 @@ defmodule PhoenixKitCatalogue.Web.ItemFormLive do
                         <div class="join">
                           <.field_input
                             field={Catalogue.supplier_builtin_field("unit_cost")}
-                            id={"supplier-cost-#{row.key}"}
+                            id={"supplier-cost-#{row.key}#{input_suffix(@recovery_round)}"}
                             name={"supplier_rows[#{row.key}][unit_cost]"}
                             value={row.unit_cost}
                             size="sm"
@@ -4717,7 +4829,7 @@ defmodule PhoenixKitCatalogue.Web.ItemFormLive do
                           />
                           <input
                             type="text"
-                            id={"supplier-currency-#{row.key}"}
+                            id={"supplier-currency-#{row.key}#{input_suffix(@recovery_round)}"}
                             name={"supplier_rows[#{row.key}][currency]"}
                             value={row.currency}
                             disabled={row.removed?}

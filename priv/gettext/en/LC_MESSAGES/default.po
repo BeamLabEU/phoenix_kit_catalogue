@@ -4138,3 +4138,12 @@ msgstr "A rule's value must be a number from 0 to 99999999. Nothing was saved."
 
 msgid "The item saved, but its rules did not. Check the rules and save again."
 msgstr "The item saved, but its rules did not. Check the rules and save again."
+
+msgid "Rules for catalogues that are no longer available were not restored."
+msgstr "Rules for catalogues that are no longer available were not restored."
+
+msgid "Changes for suppliers that are no longer available were not restored."
+msgstr "Changes for suppliers that are no longer available were not restored."
+
+msgid "This item was changed elsewhere while the connection was down. Your unsaved changes are shown; check them before saving."
+msgstr "This item was changed elsewhere while the connection was down. Your unsaved changes are shown; check them before saving."

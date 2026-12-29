@@ -4138,3 +4138,12 @@ msgstr "La valeur d'une règle doit être un nombre compris entre 0 et 99999999.
 
 msgid "The item saved, but its rules did not. Check the rules and save again."
 msgstr "L'article a été enregistré, mais pas ses règles. Vérifiez les règles et enregistrez à nouveau."
+
+msgid "Rules for catalogues that are no longer available were not restored."
+msgstr "Les règles des catalogues qui ne sont plus disponibles n'ont pas été rétablies."
+
+msgid "Changes for suppliers that are no longer available were not restored."
+msgstr "Les modifications des fournisseurs qui ne sont plus disponibles n'ont pas été rétablies."
+
+msgid "This item was changed elsewhere while the connection was down. Your unsaved changes are shown; check them before saving."
+msgstr "Cet article a été modifié ailleurs pendant que la connexion était coupée. Vos modifications non enregistrées sont affichées ; vérifiez-les avant d'enregistrer."
