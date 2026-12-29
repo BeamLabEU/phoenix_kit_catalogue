@@ -511,14 +511,16 @@ defmodule PhoenixKitCatalogue.Web.ItemFormRecoveryTest do
       view = open(conn, edit_url(c.item))
       render_click(view, "edit_supplier_info", %{"supplier" => c.acme.uuid})
 
+      # A field of the dialog only: the row has no input for it.
       view
-      |> form("#supplier-form", %{"supplier_info" => %{"supplier_sku" => "AC-007"}})
+      |> form("#supplier-form", %{"supplier_info" => %{"pack_size" => "7"}})
       |> render_submit()
 
       view = reconnect(conn, edit_url(c.item), page(view))
       save(view)
 
-      assert [%{supplier_sku: "AC-007"}] = ItemSupplierInfos.list_for_item(c.item.uuid)
+      assert [%{pack_size: size}] = ItemSupplierInfos.list_for_item(c.item.uuid)
+      assert Decimal.equal?(size, 7)
     end
 
     test "an untouched row's _unused_ keys change nothing", %{conn: conn} = c do

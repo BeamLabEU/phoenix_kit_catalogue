@@ -157,7 +157,7 @@
       No dependencies yet.
     </p><div class="divider my-0"></div><div><button type="button" id="dependency-add" phx-click="dependency_open_picker" class="btn btn-sm btn-outline"><span class="hero-plus w-4 h-4"></span>
         Add
-      </button></div></div></div><form action="#" method="post" phx-submit="save" phx-change="validate" id="item-form"><input name="_method" type="hidden" hidden="" value="put"/><input name="_csrf_token" type="hidden" hidden="" value="C"/><div class="card bg-base-100 shadow-lg "><div id="form-fields" data-translatable="fields" class=""><div class="card-body flex flex-col gap-5 pb-0"><div class="flex flex-col gap-1" phx-feedback-for="item[name]"><label for="item_name" class="label"><span class="font-semibold">
+      </button></div></div></div><form action="#" id="item-form" method="post" phx-auto-recover="recover_item" phx-change="validate" phx-submit="save"><input name="_method" type="hidden" hidden="" value="put"/><input name="_csrf_token" type="hidden" hidden="" value="C"/><input type="hidden" name="recover[base]" value="{&quot;location&quot;:&quot;catalogue:UUID&quot;,&quot;primary&quot;:null,&quot;rules&quot;:{&quot;on&quot;:{},&quot;rows&quot;:[]},&quot;suppliers&quot;:{}}"/><input type="hidden" name="recover[draft]" value="{&quot;adds&quot;:[],&quot;custom&quot;:{},&quot;primary&quot;:null,&quot;removed&quot;:[],&quot;shown&quot;:{},&quot;values&quot;:{}}"/><input type="hidden" name="recover[location]"/><div class="card bg-base-100 shadow-lg "><div id="form-fields" data-translatable="fields" class=""><div class="card-body flex flex-col gap-5 pb-0"><div class="flex flex-col gap-1" phx-feedback-for="item[name]"><label for="item_name" class="label"><span class="font-semibold">
       Name
       
         *
