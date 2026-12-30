@@ -1634,9 +1634,10 @@ defmodule PhoenixKitCatalogue.Catalogue.PdfLibrary do
   #
   # PERF NOTE: the `args ->> 'file_uuid'` filter has no index, so on a host
   # with a busy `oban_jobs` table this (and `live_extraction_job_file_uuids/1`)
-  # seq-scans. `oban_jobs` is owned by core/the host, and this repo ships no
-  # migrations of its own (see AGENTS.md), so the index belongs in a core
-  # `phoenix_kit` migration when the job table grows large:
+  # seq-scans. `oban_jobs` is owned by core/the host, not by this module's
+  # own migration chain, so the index belongs in a core `phoenix_kit`
+  # migration when the job table grows large (in a named schema, write the
+  # table as `<schema>.oban_jobs`):
   #
   #   CREATE INDEX CONCURRENTLY oban_jobs_catalogue_pdf_file_uuid_idx
   #     ON oban_jobs ((args ->> 'file_uuid'))

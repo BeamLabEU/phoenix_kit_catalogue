@@ -38,14 +38,14 @@ not repeat the mistake.
 
 No bugs in the change.
 
-### NITPICK — the PERF NOTE under the new paragraph is out of date (not fixed)
+### NITPICK — the PERF NOTE under the new paragraph was out of date (fixed after the merge)
 
 It says this repo "ships no migrations of its own", which stopped being true
 with the module's own chain (the conclusion holds: `oban_jobs` is not this
 module's table), and its example index names `oban_jobs` without a schema, which
 would miss the table on the installs this PR is about. Older text, a comment
-only, and in the same block the PR edits: changing it on main now would
-conflict with the PR. Worth a line after the merge.
+only, and in the same block the PR edits, so it was corrected on main once the
+PR was merged (`af8c53ee`).
 
 ## Related, outside this PR
 
@@ -65,6 +65,7 @@ conflict with the PR. Worth a line after the merge.
 ## Changed on main
 
 - `AGENTS.md`, Landmines: read `oban_jobs` through `Oban.Repo`, never `repo()`.
+- `pdf_library.ex`, after the merge: the PERF NOTE above.
 
 ## Gate
 
