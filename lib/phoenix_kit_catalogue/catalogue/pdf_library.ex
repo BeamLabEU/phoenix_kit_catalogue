@@ -1626,6 +1626,12 @@ defmodule PhoenixKitCatalogue.Catalogue.PdfLibrary do
   # enqueue still proceeds — a possible duplicate that the idempotent
   # worker collapses beats a dropped extraction.
   #
+  # Read through `Oban.Repo`, not `repo()`: `Oban.Job` carries no schema
+  # prefix, so on an install whose Oban lives in a named schema a plain query
+  # reads another table or none, and this check then always says "no job".
+  # `Oban.Repo` applies the running instance's prefix, the one the insert
+  # writes through.
+  #
   # PERF NOTE: the `args ->> 'file_uuid'` filter has no index, so on a host
   # with a busy `oban_jobs` table this (and `live_extraction_job_file_uuids/1`)
   # seq-scans. `oban_jobs` is owned by core/the host, and this repo ships no
@@ -1637,7 +1643,8 @@ defmodule PhoenixKitCatalogue.Catalogue.PdfLibrary do
   #     WHERE worker = 'PhoenixKitCatalogue.Workers.PdfExtractor'
   #       AND state IN ('available','scheduled','executing','retryable');
   defp extraction_job_pending?(file_uuid) do
-    repo().exists?(
+    Oban.config()
+    |> Oban.Repo.exists?(
       from(j in Oban.Job,
         where: j.worker == @extractor_worker,
         where: j.state in ["available", "scheduled", "executing", "retryable"],
@@ -1729,7 +1736,8 @@ defmodule PhoenixKitCatalogue.Catalogue.PdfLibrary do
   # caller, and a plain map is just as good for the O(1) lookup here.
   @spec live_extraction_job_file_uuids([Ecto.UUID.t()]) :: %{optional(String.t()) => true}
   defp live_extraction_job_file_uuids(file_uuids) do
-    repo().all(
+    Oban.config()
+    |> Oban.Repo.all(
       from(j in Oban.Job,
         where: j.worker == @extractor_worker,
         where: j.state in ["available", "scheduled", "executing", "retryable"],

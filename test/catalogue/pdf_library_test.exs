@@ -738,6 +738,62 @@ defmodule PhoenixKitCatalogue.Catalogue.PdfLibraryTest do
     end
   end
 
+  # An install with a named schema (`mix phoenix_kit.install --prefix`) keeps
+  # `oban_jobs` there, and `Oban.Job` carries no prefix of its own. Here Oban runs
+  # in a schema of its own with `public.oban_jobs` left empty, so a check that
+  # reads the wrong table finds no job and queues the file a second time.
+  describe "a job already queued by an Oban in a named schema" do
+    @oban_prefix "pkc_oban_prefix"
+
+    setup do
+      # Both roll back with the sandbox.
+      Repo.query!("CREATE SCHEMA #{@oban_prefix}")
+      Repo.query!("CREATE TABLE #{@oban_prefix}.oban_jobs (LIKE public.oban_jobs INCLUDING ALL)")
+
+      # `testing: :manual` would verify the migrations outside the sandbox, where
+      # this test's schema is not visible. The queue is configured but paused.
+      start_supervised!(
+        {Oban,
+         repo: Repo,
+         prefix: @oban_prefix,
+         queues: [catalogue_pdf: [limit: 1, paused: true]],
+         plugins: [],
+         peer: false,
+         stage_interval: :infinity,
+         notifier: Oban.Notifiers.Isolated}
+      )
+
+      file_uuid = insert_file!()
+      _ = insert_pdf!(file_uuid)
+      _ = insert_extraction!(file_uuid, %{extraction_status: "pending"})
+
+      assert {:ok, %Oban.Job{}} = PdfLibrary.enqueue_extraction(file_uuid)
+      assert extraction_jobs(@oban_prefix) == 1
+      assert extraction_jobs("public") == 0
+
+      {:ok, file_uuid: file_uuid}
+    end
+
+    test "is not queued again for the same file", %{file_uuid: file_uuid} do
+      assert :ok = PdfLibrary.enqueue_extraction(file_uuid)
+      assert extraction_jobs(@oban_prefix) == 1
+    end
+
+    test "is skipped by requeue_stuck_extractions/1", %{file_uuid: file_uuid} do
+      uncovered = insert_file!()
+      _ = insert_pdf!(uncovered)
+      _ = insert_extraction!(uncovered, %{extraction_status: "pending"})
+
+      assert {:ok, %{requeued: 1, skipped: 1, failed: 0}} =
+               PdfLibrary.requeue_stuck_extractions()
+
+      assert extraction_jobs(@oban_prefix) == 2
+      assert :ok = PdfLibrary.enqueue_extraction(file_uuid)
+    end
+
+    defp extraction_jobs(prefix), do: Repo.aggregate(Oban.Job, :count, prefix: prefix)
+  end
+
   describe "retry_extraction/2" do
     test "returns {:error, :no_extraction} when the file has no extraction row" do
       file_uuid = insert_file!()
