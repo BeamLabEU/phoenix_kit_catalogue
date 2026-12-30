@@ -278,6 +278,11 @@ Repo-local aliases:
   raises `Ecto.Query.CastError` instead — and in a UrlState LiveView, which
   loads only once connected, that is a page that renders, crashes, reloads
   and crashes again: an endless spinner, not an error page.
+- `Oban.Job` has no schema prefix, and an install made with `--prefix` keeps
+  `oban_jobs` in its own schema. Read the table through
+  `Oban.Repo.<fun>(Oban.config(), query)`, never `repo()`: a plain read finds
+  another table or none, and a check that fails open then stops working with
+  no error. `Oban.insert/1` already applies the prefix.
 
 ## Architecture
 
