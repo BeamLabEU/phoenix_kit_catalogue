@@ -74,18 +74,26 @@ defmodule PhoenixKitCatalogue.API.Common do
   database chain is at V5, where the unique indexes that make an `external_id`
   safe exist. Without them two rows could take the same id, and the later
   `CREATE UNIQUE INDEX` would fail on the duplicates. `version` defaults to
-  the applied chain version read from the database marker. The marker reader
-  answers `0` both for a database that was never migrated and when it could
-  not read the marker at all, so `0` is reported as "could not confirm".
+  the applied chain version read from the database marker: `0` for a database
+  that was never migrated, and also here when the marker could not be read at
+  all (the reader raises), so `0` is reported as "could not confirm".
   """
   @spec ensure_schema(non_neg_integer()) :: :ok | {:error, atom(), String.t(), map()}
-  def ensure_schema(version \\ PhoenixKitCatalogue.Migrations.migrated_version_runtime()) do
+  def ensure_schema(version \\ applied_schema_version()) do
     if version >= @required_schema do
       :ok
     else
       {:error, :internal_error, schema_message(version),
        %{required: @required_schema, applied: version}}
     end
+  end
+
+  # The reader raises when it cannot read the marker (it never guesses 0 for a
+  # migration's sake); here that is "could not confirm", and the tool refuses.
+  defp applied_schema_version do
+    PhoenixKitCatalogue.Migrations.migrated_version_runtime()
+  rescue
+    PhoenixKit.Migrations.ModuleChain.UnreadableError -> 0
   end
 
   defp schema_message(0) do
