@@ -228,9 +228,13 @@ defmodule PhoenixKitCatalogue.Migrations do
 
   use Ecto.Migration
 
+  alias PhoenixKit.Migrations.ModuleChain
+
   @current_version 8
   @marker_prefix "pkc_schema:"
   @version_table "phoenix_kit_cat_catalogues"
+  # A namespaced marker; a table without one (or with a foreign comment) reads 0.
+  @marker [marker_prefix: @marker_prefix]
 
   @spec current_version() :: pos_integer()
   def current_version, do: @current_version
@@ -240,11 +244,8 @@ defmodule PhoenixKitCatalogue.Migrations do
   def version_table, do: @version_table
 
   @doc "The chain version read from INSIDE a migration (migration repo)."
-  def migrated_version(opts \\ []) do
-    prefix = validated_prefix(opts)
-    %{rows: rows} = repo().query!(marker_query(), [prefix])
-    rows |> List.first() |> marker_to_version()
-  end
+  def migrated_version(opts \\ []),
+    do: ModuleChain.migrated_version(@version_table, opts, @marker)
 
   @doc """
   The chain version currently applied in the database, read OUTSIDE a
@@ -252,26 +253,16 @@ defmodule PhoenixKitCatalogue.Migrations do
   `:prefix`): the `pkc_schema:<N>` marker when present; a marker-less or
   foreign-comment table reads as `0` (core-baseline shape — V1 is purely
   adoptive, there is no pre-chain content to defend).
-  """
-  def migrated_version_runtime(opts \\ []) do
-    prefix = validated_prefix(opts)
 
-    case PhoenixKit.RepoHelper.repo().query(marker_query(), [prefix]) do
-      {:ok, %{rows: rows}} -> rows |> List.first() |> marker_to_version()
-      _ -> 0
-    end
-  rescue
-    # An invalid prefix must surface as the validation error, not be
-    # swallowed into 0 ("not installed") — that misleads the operator AND
-    # lets the unvalidated string reach interpolated SQL in callers'
-    # fallback paths.
-    e in ArgumentError -> reraise e, __STACKTRACE__
-    _ -> 0
-  end
+  Read through core's `PhoenixKit.Migrations.ModuleChain`: a catalog that
+  cannot be read raises, never answers `0`.
+  """
+  def migrated_version_runtime(opts \\ []),
+    do: ModuleChain.migrated_version_runtime(@version_table, opts, @marker)
 
   @doc "Applies every chain version up to `target` (`:version` in `opts`, default `current_version/0`); idempotent."
   def up(opts \\ []) do
-    prefix = validated_prefix(opts)
+    prefix = ModuleChain.prefix!(opts)
 
     target =
       if is_list(opts), do: Keyword.get(opts, :version, @current_version), else: @current_version
@@ -283,7 +274,7 @@ defmodule PhoenixKitCatalogue.Migrations do
 
   @doc "Rolls back to `target` (`:version` in `opts`). Never drops a table — see the moduledoc."
   def down(opts \\ []) do
-    prefix = validated_prefix(opts)
+    prefix = ModuleChain.prefix!(opts)
     target = if is_list(opts), do: Keyword.get(opts, :version, 0), else: 0
 
     prefix
@@ -325,7 +316,7 @@ defmodule PhoenixKitCatalogue.Migrations do
   def up_statements(prefix \\ "public", target \\ @current_version)
 
   def up_statements(prefix, target) when is_integer(target) and target >= 1 do
-    prefix = validated_prefix(prefix: prefix)
+    prefix = ModuleChain.prefix!(prefix: prefix)
     p = "#{prefix}."
     target = min(target, @current_version)
 
@@ -376,7 +367,7 @@ defmodule PhoenixKitCatalogue.Migrations do
       for table <- ~w(phoenix_kit_cat_catalogues phoenix_kit_cat_categories phoenix_kit_cat_items) do
         [
           "ALTER TABLE #{p}#{table} ADD COLUMN IF NOT EXISTS ai_notes text",
-          guarded_constraint(
+          ModuleChain.guarded_constraint(
             prefix,
             table,
             "#{table}_ai_notes_length_check",
@@ -398,25 +389,25 @@ defmodule PhoenixKitCatalogue.Migrations do
         updated_at timestamp with time zone DEFAULT now() NOT NULL
       )
       """,
-      guarded_constraint(
+      ModuleChain.guarded_constraint(
         prefix,
         "phoenix_kit_cat_item_dependencies",
         "phoenix_kit_cat_item_dependencies_pkey",
         "ALTER TABLE #{p}phoenix_kit_cat_item_dependencies ADD CONSTRAINT phoenix_kit_cat_item_dependencies_pkey PRIMARY KEY (uuid)"
       ),
-      guarded_constraint(
+      ModuleChain.guarded_constraint(
         prefix,
         "phoenix_kit_cat_item_dependencies",
         "phoenix_kit_cat_item_dependencies_one_target_check",
         "ALTER TABLE #{p}phoenix_kit_cat_item_dependencies ADD CONSTRAINT phoenix_kit_cat_item_dependencies_one_target_check CHECK ((num_nonnulls(target_catalogue_uuid, target_category_uuid, target_item_uuid) = 1))"
       ),
-      guarded_constraint(
+      ModuleChain.guarded_constraint(
         prefix,
         "phoenix_kit_cat_item_dependencies",
         "phoenix_kit_cat_item_dependencies_not_self_check",
         "ALTER TABLE #{p}phoenix_kit_cat_item_dependencies ADD CONSTRAINT phoenix_kit_cat_item_dependencies_not_self_check CHECK (((target_item_uuid IS NULL) OR (target_item_uuid <> item_uuid)))"
       ),
-      guarded_constraint(
+      ModuleChain.guarded_constraint(
         prefix,
         "phoenix_kit_cat_item_dependencies",
         "phoenix_kit_cat_item_dependencies_quantity_check",
@@ -430,7 +421,7 @@ defmodule PhoenixKitCatalogue.Migrations do
           ] do
         name = "phoenix_kit_cat_item_dependencies_#{column}_fkey"
 
-        guarded_constraint(
+        ModuleChain.guarded_constraint(
           prefix,
           "phoenix_kit_cat_item_dependencies",
           name,
@@ -479,7 +470,7 @@ defmodule PhoenixKitCatalogue.Migrations do
   defp positive_check(prefix, p, table, column) do
     name = "#{table}_#{column}_check"
 
-    guarded_constraint(
+    ModuleChain.guarded_constraint(
       prefix,
       table,
       name,
@@ -515,19 +506,19 @@ defmodule PhoenixKitCatalogue.Migrations do
         updated_at timestamp with time zone DEFAULT now() NOT NULL
       )
       """,
-      guarded_constraint(
+      ModuleChain.guarded_constraint(
         prefix,
         t,
         "#{t}_pkey",
         "ALTER TABLE #{p}#{t} ADD CONSTRAINT #{t}_pkey PRIMARY KEY (uuid)"
       ),
-      guarded_constraint(
+      ModuleChain.guarded_constraint(
         prefix,
         t,
         "#{t}_kind_check",
         "ALTER TABLE #{p}#{t} ADD CONSTRAINT #{t}_kind_check CHECK (((kind)::text = ANY ((ARRAY['person'::character varying, 'phone'::character varying, 'email'::character varying, 'url'::character varying, 'address'::character varying, 'other'::character varying])::text[])))"
       ),
-      guarded_constraint(
+      ModuleChain.guarded_constraint(
         prefix,
         t,
         "#{t}_supplier_uuid_fkey",
@@ -569,13 +560,13 @@ defmodule PhoenixKitCatalogue.Migrations do
     [
       "ALTER TABLE #{p}phoenix_kit_cat_catalogues ADD COLUMN IF NOT EXISTS item_type character varying(20) DEFAULT 'goods'::character varying NOT NULL",
       "ALTER TABLE #{p}phoenix_kit_cat_items ADD COLUMN IF NOT EXISTS item_type character varying(20)",
-      guarded_constraint(
+      ModuleChain.guarded_constraint(
         prefix,
         "phoenix_kit_cat_catalogues",
         "phoenix_kit_cat_catalogues_item_type_check",
         "ALTER TABLE #{p}phoenix_kit_cat_catalogues ADD CONSTRAINT phoenix_kit_cat_catalogues_item_type_check CHECK (((item_type)::text = ANY ((ARRAY['goods'::character varying, 'service'::character varying])::text[])))"
       ),
-      guarded_constraint(
+      ModuleChain.guarded_constraint(
         prefix,
         "phoenix_kit_cat_items",
         "phoenix_kit_cat_items_item_type_check",
@@ -757,7 +748,7 @@ defmodule PhoenixKitCatalogue.Migrations do
   @spec down_statements(String.t(), non_neg_integer()) :: [String.t()]
   def down_statements(prefix \\ "public", target \\ 0)
       when is_integer(target) and target >= 0 do
-    prefix = validated_prefix(prefix: prefix)
+    prefix = ModuleChain.prefix!(prefix: prefix)
     p = "#{prefix}."
 
     if target > 0 do
@@ -1030,109 +1021,109 @@ defmodule PhoenixKitCatalogue.Migrations do
 
   defp primary_keys(prefix, p) do
     [
-      guarded_constraint(
+      ModuleChain.guarded_constraint(
         prefix,
         "phoenix_kit_cat_catalogues",
         "phoenix_kit_cat_catalogues_pkey",
         "ALTER TABLE #{p}phoenix_kit_cat_catalogues ADD CONSTRAINT phoenix_kit_cat_catalogues_pkey PRIMARY KEY (uuid)"
       ),
-      guarded_constraint(
+      ModuleChain.guarded_constraint(
         prefix,
         "phoenix_kit_cat_folders",
         "phoenix_kit_cat_folders_pkey",
         "ALTER TABLE #{p}phoenix_kit_cat_folders ADD CONSTRAINT phoenix_kit_cat_folders_pkey PRIMARY KEY (uuid)"
       ),
-      guarded_constraint(
+      ModuleChain.guarded_constraint(
         prefix,
         "phoenix_kit_cat_categories",
         "phoenix_kit_cat_categories_pkey",
         "ALTER TABLE #{p}phoenix_kit_cat_categories ADD CONSTRAINT phoenix_kit_cat_categories_pkey PRIMARY KEY (uuid)"
       ),
-      guarded_constraint(
+      ModuleChain.guarded_constraint(
         prefix,
         "phoenix_kit_cat_manufacturers",
         "phoenix_kit_cat_manufacturers_pkey",
         "ALTER TABLE #{p}phoenix_kit_cat_manufacturers ADD CONSTRAINT phoenix_kit_cat_manufacturers_pkey PRIMARY KEY (uuid)"
       ),
-      guarded_constraint(
+      ModuleChain.guarded_constraint(
         prefix,
         "phoenix_kit_cat_suppliers",
         "phoenix_kit_cat_suppliers_pkey",
         "ALTER TABLE #{p}phoenix_kit_cat_suppliers ADD CONSTRAINT phoenix_kit_cat_suppliers_pkey PRIMARY KEY (uuid)"
       ),
-      guarded_constraint(
+      ModuleChain.guarded_constraint(
         prefix,
         "phoenix_kit_cat_manufacturer_suppliers",
         "phoenix_kit_cat_manufacturer_suppliers_pkey",
         "ALTER TABLE #{p}phoenix_kit_cat_manufacturer_suppliers ADD CONSTRAINT phoenix_kit_cat_manufacturer_suppliers_pkey PRIMARY KEY (uuid)"
       ),
-      guarded_constraint(
+      ModuleChain.guarded_constraint(
         prefix,
         "phoenix_kit_cat_items",
         "phoenix_kit_cat_items_pkey",
         "ALTER TABLE #{p}phoenix_kit_cat_items ADD CONSTRAINT phoenix_kit_cat_items_pkey PRIMARY KEY (uuid)"
       ),
-      guarded_constraint(
+      ModuleChain.guarded_constraint(
         prefix,
         "phoenix_kit_cat_item_catalogue_rules",
         "phoenix_kit_cat_item_catalogue_rules_pkey",
         "ALTER TABLE #{p}phoenix_kit_cat_item_catalogue_rules ADD CONSTRAINT phoenix_kit_cat_item_catalogue_rules_pkey PRIMARY KEY (uuid)"
       ),
-      guarded_constraint(
+      ModuleChain.guarded_constraint(
         prefix,
         "phoenix_kit_cat_item_supplier_info",
         "phoenix_kit_cat_item_supplier_info_pkey",
         "ALTER TABLE #{p}phoenix_kit_cat_item_supplier_info ADD CONSTRAINT phoenix_kit_cat_item_supplier_info_pkey PRIMARY KEY (uuid)"
       ),
-      guarded_constraint(
+      ModuleChain.guarded_constraint(
         prefix,
         "phoenix_kit_cat_pdf_page_contents",
         "phoenix_kit_cat_pdf_page_contents_pkey",
         "ALTER TABLE #{p}phoenix_kit_cat_pdf_page_contents ADD CONSTRAINT phoenix_kit_cat_pdf_page_contents_pkey PRIMARY KEY (content_hash)"
       ),
-      guarded_constraint(
+      ModuleChain.guarded_constraint(
         prefix,
         "phoenix_kit_cat_pdfs",
         "phoenix_kit_cat_pdfs_pkey",
         "ALTER TABLE #{p}phoenix_kit_cat_pdfs ADD CONSTRAINT phoenix_kit_cat_pdfs_pkey PRIMARY KEY (uuid)"
       ),
-      guarded_constraint(
+      ModuleChain.guarded_constraint(
         prefix,
         "phoenix_kit_cat_pdf_pages",
         "phoenix_kit_cat_pdf_pages_pkey",
         "ALTER TABLE #{p}phoenix_kit_cat_pdf_pages ADD CONSTRAINT phoenix_kit_cat_pdf_pages_pkey PRIMARY KEY (file_uuid, page_number)"
       ),
-      guarded_constraint(
+      ModuleChain.guarded_constraint(
         prefix,
         "phoenix_kit_cat_pdf_extractions",
         "phoenix_kit_cat_pdf_extractions_pkey",
         "ALTER TABLE #{p}phoenix_kit_cat_pdf_extractions ADD CONSTRAINT phoenix_kit_cat_pdf_extractions_pkey PRIMARY KEY (file_uuid)"
       ),
-      guarded_constraint(
+      ModuleChain.guarded_constraint(
         prefix,
         "phoenix_kit_cat_attribute_groups",
         "phoenix_kit_cat_attribute_groups_pkey",
         "ALTER TABLE #{p}phoenix_kit_cat_attribute_groups ADD CONSTRAINT phoenix_kit_cat_attribute_groups_pkey PRIMARY KEY (uuid)"
       ),
-      guarded_constraint(
+      ModuleChain.guarded_constraint(
         prefix,
         "phoenix_kit_cat_attributes",
         "phoenix_kit_cat_attributes_pkey",
         "ALTER TABLE #{p}phoenix_kit_cat_attributes ADD CONSTRAINT phoenix_kit_cat_attributes_pkey PRIMARY KEY (uuid)"
       ),
-      guarded_constraint(
+      ModuleChain.guarded_constraint(
         prefix,
         "phoenix_kit_cat_attribute_values",
         "phoenix_kit_cat_attribute_values_pkey",
         "ALTER TABLE #{p}phoenix_kit_cat_attribute_values ADD CONSTRAINT phoenix_kit_cat_attribute_values_pkey PRIMARY KEY (uuid)"
       ),
-      guarded_constraint(
+      ModuleChain.guarded_constraint(
         prefix,
         "phoenix_kit_cat_item_attribute_groups",
         "phoenix_kit_cat_item_attribute_groups_pkey",
         "ALTER TABLE #{p}phoenix_kit_cat_item_attribute_groups ADD CONSTRAINT phoenix_kit_cat_item_attribute_groups_pkey PRIMARY KEY (uuid)"
       ),
-      guarded_constraint(
+      ModuleChain.guarded_constraint(
         prefix,
         "phoenix_kit_cat_item_attribute_sets",
         "phoenix_kit_cat_item_attribute_sets_pkey",
@@ -1145,115 +1136,115 @@ defmodule PhoenixKitCatalogue.Migrations do
 
   defp foreign_keys(prefix, p) do
     [
-      guarded_constraint(
+      ModuleChain.guarded_constraint(
         prefix,
         "phoenix_kit_cat_attribute_values",
         "phoenix_kit_cat_attribute_values_attribute_uuid_fkey",
         "ALTER TABLE #{p}phoenix_kit_cat_attribute_values ADD CONSTRAINT phoenix_kit_cat_attribute_values_attribute_uuid_fkey FOREIGN KEY (attribute_uuid) REFERENCES #{p}phoenix_kit_cat_attributes(uuid) ON DELETE RESTRICT"
       ),
-      guarded_constraint(
+      ModuleChain.guarded_constraint(
         prefix,
         "phoenix_kit_cat_attributes",
         "phoenix_kit_cat_attributes_group_uuid_fkey",
         "ALTER TABLE #{p}phoenix_kit_cat_attributes ADD CONSTRAINT phoenix_kit_cat_attributes_group_uuid_fkey FOREIGN KEY (group_uuid) REFERENCES #{p}phoenix_kit_cat_attribute_groups(uuid) ON DELETE RESTRICT"
       ),
-      guarded_constraint(
+      ModuleChain.guarded_constraint(
         prefix,
         "phoenix_kit_cat_catalogues",
         "phoenix_kit_cat_catalogues_folder_uuid_fkey",
         "ALTER TABLE #{p}phoenix_kit_cat_catalogues ADD CONSTRAINT phoenix_kit_cat_catalogues_folder_uuid_fkey FOREIGN KEY (folder_uuid) REFERENCES #{p}phoenix_kit_cat_folders(uuid) ON DELETE SET NULL"
       ),
-      guarded_constraint(
+      ModuleChain.guarded_constraint(
         prefix,
         "phoenix_kit_cat_categories",
         "phoenix_kit_cat_categories_catalogue_uuid_fkey",
         "ALTER TABLE #{p}phoenix_kit_cat_categories ADD CONSTRAINT phoenix_kit_cat_categories_catalogue_uuid_fkey FOREIGN KEY (catalogue_uuid) REFERENCES #{p}phoenix_kit_cat_catalogues(uuid) ON DELETE CASCADE"
       ),
-      guarded_constraint(
+      ModuleChain.guarded_constraint(
         prefix,
         "phoenix_kit_cat_categories",
         "phoenix_kit_cat_categories_parent_uuid_fkey",
         "ALTER TABLE #{p}phoenix_kit_cat_categories ADD CONSTRAINT phoenix_kit_cat_categories_parent_uuid_fkey FOREIGN KEY (parent_uuid) REFERENCES #{p}phoenix_kit_cat_categories(uuid)"
       ),
-      guarded_constraint(
+      ModuleChain.guarded_constraint(
         prefix,
         "phoenix_kit_cat_folders",
         "phoenix_kit_cat_folders_parent_uuid_fkey",
         "ALTER TABLE #{p}phoenix_kit_cat_folders ADD CONSTRAINT phoenix_kit_cat_folders_parent_uuid_fkey FOREIGN KEY (parent_uuid) REFERENCES #{p}phoenix_kit_cat_folders(uuid) ON DELETE SET NULL"
       ),
-      guarded_constraint(
+      ModuleChain.guarded_constraint(
         prefix,
         "phoenix_kit_cat_item_attribute_groups",
         "phoenix_kit_cat_item_attribute_groups_attribute_group_uuid_fkey",
         "ALTER TABLE #{p}phoenix_kit_cat_item_attribute_groups ADD CONSTRAINT phoenix_kit_cat_item_attribute_groups_attribute_group_uuid_fkey FOREIGN KEY (attribute_group_uuid) REFERENCES #{p}phoenix_kit_cat_attribute_groups(uuid) ON DELETE RESTRICT"
       ),
-      guarded_constraint(
+      ModuleChain.guarded_constraint(
         prefix,
         "phoenix_kit_cat_item_attribute_groups",
         "phoenix_kit_cat_item_attribute_groups_item_uuid_fkey",
         "ALTER TABLE #{p}phoenix_kit_cat_item_attribute_groups ADD CONSTRAINT phoenix_kit_cat_item_attribute_groups_item_uuid_fkey FOREIGN KEY (item_uuid) REFERENCES #{p}phoenix_kit_cat_items(uuid) ON DELETE CASCADE"
       ),
-      guarded_constraint(
+      ModuleChain.guarded_constraint(
         prefix,
         "phoenix_kit_cat_item_attribute_sets",
         "phoenix_kit_cat_item_attribute_sets_item_uuid_fkey",
         "ALTER TABLE #{p}phoenix_kit_cat_item_attribute_sets ADD CONSTRAINT phoenix_kit_cat_item_attribute_sets_item_uuid_fkey FOREIGN KEY (item_uuid) REFERENCES #{p}phoenix_kit_cat_items(uuid) ON DELETE CASCADE"
       ),
-      guarded_constraint(
+      ModuleChain.guarded_constraint(
         prefix,
         "phoenix_kit_cat_item_catalogue_rules",
         "phoenix_kit_cat_item_catalogue_r_referenced_catalogue_uuid_fkey",
         "ALTER TABLE #{p}phoenix_kit_cat_item_catalogue_rules ADD CONSTRAINT phoenix_kit_cat_item_catalogue_r_referenced_catalogue_uuid_fkey FOREIGN KEY (referenced_catalogue_uuid) REFERENCES #{p}phoenix_kit_cat_catalogues(uuid) ON DELETE CASCADE"
       ),
-      guarded_constraint(
+      ModuleChain.guarded_constraint(
         prefix,
         "phoenix_kit_cat_item_catalogue_rules",
         "phoenix_kit_cat_item_catalogue_rules_item_uuid_fkey",
         "ALTER TABLE #{p}phoenix_kit_cat_item_catalogue_rules ADD CONSTRAINT phoenix_kit_cat_item_catalogue_rules_item_uuid_fkey FOREIGN KEY (item_uuid) REFERENCES #{p}phoenix_kit_cat_items(uuid) ON DELETE CASCADE"
       ),
-      guarded_constraint(
+      ModuleChain.guarded_constraint(
         prefix,
         "phoenix_kit_cat_item_supplier_info",
         "phoenix_kit_cat_item_supplier_info_item_uuid_fkey",
         "ALTER TABLE #{p}phoenix_kit_cat_item_supplier_info ADD CONSTRAINT phoenix_kit_cat_item_supplier_info_item_uuid_fkey FOREIGN KEY (item_uuid) REFERENCES #{p}phoenix_kit_cat_items(uuid) ON DELETE CASCADE"
       ),
-      guarded_constraint(
+      ModuleChain.guarded_constraint(
         prefix,
         "phoenix_kit_cat_items",
         "phoenix_kit_cat_items_catalogue_uuid_fkey",
         "ALTER TABLE #{p}phoenix_kit_cat_items ADD CONSTRAINT phoenix_kit_cat_items_catalogue_uuid_fkey FOREIGN KEY (catalogue_uuid) REFERENCES #{p}phoenix_kit_cat_catalogues(uuid) ON DELETE SET NULL"
       ),
-      guarded_constraint(
+      ModuleChain.guarded_constraint(
         prefix,
         "phoenix_kit_cat_items",
         "phoenix_kit_cat_items_category_uuid_fkey",
         "ALTER TABLE #{p}phoenix_kit_cat_items ADD CONSTRAINT phoenix_kit_cat_items_category_uuid_fkey FOREIGN KEY (category_uuid) REFERENCES #{p}phoenix_kit_cat_categories(uuid) ON DELETE SET NULL"
       ),
-      guarded_constraint(
+      ModuleChain.guarded_constraint(
         prefix,
         "phoenix_kit_cat_items",
         "phoenix_kit_cat_items_primary_supplier_uuid_fkey",
         "ALTER TABLE #{p}phoenix_kit_cat_items ADD CONSTRAINT phoenix_kit_cat_items_primary_supplier_uuid_fkey FOREIGN KEY (primary_supplier_uuid) REFERENCES #{p}phoenix_kit_cat_suppliers(uuid) ON DELETE SET NULL"
       ),
-      guarded_constraint(
+      ModuleChain.guarded_constraint(
         prefix,
         "phoenix_kit_cat_pdf_extractions",
         "phoenix_kit_cat_pdf_extractions_file_uuid_fkey",
         "ALTER TABLE #{p}phoenix_kit_cat_pdf_extractions ADD CONSTRAINT phoenix_kit_cat_pdf_extractions_file_uuid_fkey FOREIGN KEY (file_uuid) REFERENCES #{p}phoenix_kit_files(uuid) ON DELETE CASCADE"
       ),
-      guarded_constraint(
+      ModuleChain.guarded_constraint(
         prefix,
         "phoenix_kit_cat_pdf_pages",
         "phoenix_kit_cat_pdf_pages_content_hash_fkey",
         "ALTER TABLE #{p}phoenix_kit_cat_pdf_pages ADD CONSTRAINT phoenix_kit_cat_pdf_pages_content_hash_fkey FOREIGN KEY (content_hash) REFERENCES #{p}phoenix_kit_cat_pdf_page_contents(content_hash) ON DELETE RESTRICT"
       ),
-      guarded_constraint(
+      ModuleChain.guarded_constraint(
         prefix,
         "phoenix_kit_cat_pdf_pages",
         "phoenix_kit_cat_pdf_pages_file_uuid_fkey",
         "ALTER TABLE #{p}phoenix_kit_cat_pdf_pages ADD CONSTRAINT phoenix_kit_cat_pdf_pages_file_uuid_fkey FOREIGN KEY (file_uuid) REFERENCES #{p}phoenix_kit_files(uuid) ON DELETE CASCADE"
       ),
-      guarded_constraint(
+      ModuleChain.guarded_constraint(
         prefix,
         "phoenix_kit_cat_pdfs",
         "phoenix_kit_cat_pdfs_file_uuid_fkey",
@@ -1268,79 +1259,79 @@ defmodule PhoenixKitCatalogue.Migrations do
 
   defp checks(prefix, p) do
     [
-      guarded_constraint(
+      ModuleChain.guarded_constraint(
         prefix,
         "phoenix_kit_cat_catalogues",
         "phoenix_kit_cat_catalogues_discount_pct_check",
         "ALTER TABLE #{p}phoenix_kit_cat_catalogues ADD CONSTRAINT phoenix_kit_cat_catalogues_discount_pct_check CHECK (((discount_percentage >= (0)::numeric) AND (discount_percentage <= (100)::numeric)))"
       ),
-      guarded_constraint(
+      ModuleChain.guarded_constraint(
         prefix,
         "phoenix_kit_cat_catalogues",
         "phoenix_kit_cat_catalogues_kind_check",
         "ALTER TABLE #{p}phoenix_kit_cat_catalogues ADD CONSTRAINT phoenix_kit_cat_catalogues_kind_check CHECK (((kind)::text = ANY (ARRAY[('standard'::character varying)::text, ('smart'::character varying)::text])))"
       ),
-      guarded_constraint(
+      ModuleChain.guarded_constraint(
         prefix,
         "phoenix_kit_cat_manufacturer_suppliers",
         "phoenix_kit_cat_manufacturer_suppliers_mfr_source_check",
         "ALTER TABLE #{p}phoenix_kit_cat_manufacturer_suppliers ADD CONSTRAINT phoenix_kit_cat_manufacturer_suppliers_mfr_source_check CHECK (((manufacturer_source)::text = ANY ((ARRAY['local'::character varying, 'crm_company'::character varying, 'crm_contact'::character varying])::text[])))"
       ),
-      guarded_constraint(
+      ModuleChain.guarded_constraint(
         prefix,
         "phoenix_kit_cat_manufacturer_suppliers",
         "phoenix_kit_cat_manufacturer_suppliers_sup_source_check",
         "ALTER TABLE #{p}phoenix_kit_cat_manufacturer_suppliers ADD CONSTRAINT phoenix_kit_cat_manufacturer_suppliers_sup_source_check CHECK (((supplier_source)::text = ANY ((ARRAY['local'::character varying, 'crm_company'::character varying, 'crm_contact'::character varying])::text[])))"
       ),
-      guarded_constraint(
+      ModuleChain.guarded_constraint(
         prefix,
         "phoenix_kit_cat_items",
         "phoenix_kit_cat_items_default_value_check",
         "ALTER TABLE #{p}phoenix_kit_cat_items ADD CONSTRAINT phoenix_kit_cat_items_default_value_check CHECK (((default_value IS NULL) OR (default_value >= (0)::numeric)))"
       ),
-      guarded_constraint(
+      ModuleChain.guarded_constraint(
         prefix,
         "phoenix_kit_cat_items",
         "phoenix_kit_cat_items_discount_pct_check",
         "ALTER TABLE #{p}phoenix_kit_cat_items ADD CONSTRAINT phoenix_kit_cat_items_discount_pct_check CHECK (((discount_percentage IS NULL) OR ((discount_percentage >= (0)::numeric) AND (discount_percentage <= (100)::numeric))))"
       ),
-      guarded_constraint(
+      ModuleChain.guarded_constraint(
         prefix,
         "phoenix_kit_cat_items",
         "phoenix_kit_cat_items_manufacturer_source_check",
         "ALTER TABLE #{p}phoenix_kit_cat_items ADD CONSTRAINT phoenix_kit_cat_items_manufacturer_source_check CHECK (((manufacturer_source)::text = ANY ((ARRAY['local'::character varying, 'crm_company'::character varying])::text[])))"
       ),
-      guarded_constraint(
+      ModuleChain.guarded_constraint(
         prefix,
         "phoenix_kit_cat_item_catalogue_rules",
         "phoenix_kit_cat_item_catalogue_rules_value_check",
         "ALTER TABLE #{p}phoenix_kit_cat_item_catalogue_rules ADD CONSTRAINT phoenix_kit_cat_item_catalogue_rules_value_check CHECK (((value IS NULL) OR (value >= (0)::numeric)))"
       ),
-      guarded_constraint(
+      ModuleChain.guarded_constraint(
         prefix,
         "phoenix_kit_cat_item_supplier_info",
         "phoenix_kit_cat_item_supplier_info_supplier_source_check",
         "ALTER TABLE #{p}phoenix_kit_cat_item_supplier_info ADD CONSTRAINT phoenix_kit_cat_item_supplier_info_supplier_source_check CHECK (((supplier_source)::text = ANY (ARRAY[('crm_company'::character varying)::text, ('crm_contact'::character varying)::text, ('local'::character varying)::text])))"
       ),
-      guarded_constraint(
+      ModuleChain.guarded_constraint(
         prefix,
         "phoenix_kit_cat_attribute_groups",
         "phoenix_kit_cat_attribute_groups_status_check",
         "ALTER TABLE #{p}phoenix_kit_cat_attribute_groups ADD CONSTRAINT phoenix_kit_cat_attribute_groups_status_check CHECK (((status)::text = ANY ((ARRAY['active'::character varying, 'archived'::character varying])::text[])))"
       ),
-      guarded_constraint(
+      ModuleChain.guarded_constraint(
         prefix,
         "phoenix_kit_cat_attributes",
         "phoenix_kit_cat_attributes_kind_check",
         "ALTER TABLE #{p}phoenix_kit_cat_attributes ADD CONSTRAINT phoenix_kit_cat_attributes_kind_check CHECK (((kind)::text = ANY ((ARRAY['fixed'::character varying, 'multi'::character varying])::text[])))"
       ),
-      guarded_constraint(
+      ModuleChain.guarded_constraint(
         prefix,
         "phoenix_kit_cat_attributes",
         "phoenix_kit_cat_attributes_status_check",
         "ALTER TABLE #{p}phoenix_kit_cat_attributes ADD CONSTRAINT phoenix_kit_cat_attributes_status_check CHECK (((status)::text = ANY ((ARRAY['active'::character varying, 'archived'::character varying])::text[])))"
       ),
-      guarded_constraint(
+      ModuleChain.guarded_constraint(
         prefix,
         "phoenix_kit_cat_attribute_values",
         "phoenix_kit_cat_attribute_values_status_check",
@@ -1394,60 +1385,5 @@ defmodule PhoenixKitCatalogue.Migrations do
       "CREATE UNIQUE INDEX IF NOT EXISTS phoenix_kit_cat_suppliers_crm_company_uuid_index ON #{p}phoenix_kit_cat_suppliers USING btree (crm_company_uuid) WHERE (crm_company_uuid IS NOT NULL)",
       "CREATE INDEX IF NOT EXISTS phoenix_kit_cat_suppliers_status_index ON #{p}phoenix_kit_cat_suppliers USING btree (status)"
     ]
-  end
-
-  defp guarded_constraint(prefix, table, constraint_name, add_sql) do
-    """
-    DO $$
-    BEGIN
-      IF NOT EXISTS (
-        SELECT 1
-        FROM pg_constraint c
-        JOIN pg_class t ON t.oid = c.conrelid
-        JOIN pg_namespace n ON n.oid = t.relnamespace
-        WHERE c.conname = '#{constraint_name}'
-          AND t.relname = '#{table}'
-          AND n.nspname = '#{prefix}'
-      ) THEN
-        #{add_sql};
-      END IF;
-    END
-    $$
-    """
-  end
-
-  defp marker_query do
-    """
-    SELECT d.description
-    FROM pg_class c
-    JOIN pg_namespace n ON n.oid = c.relnamespace
-    LEFT JOIN pg_description d
-      ON d.objoid = c.oid AND d.objsubid = 0 AND d.classoid = 'pg_class'::regclass
-    WHERE n.nspname = $1 AND c.relname = '#{@version_table}' AND c.relkind = 'r'
-    """
-  end
-
-  defp marker_to_version([@marker_prefix <> n]) do
-    case Integer.parse(n) do
-      {v, ""} when v >= 0 -> v
-      _ -> 0
-    end
-  end
-
-  defp marker_to_version(_), do: 0
-
-  defp validated_prefix(opts) do
-    prefix =
-      case opts do
-        opts when is_list(opts) -> Keyword.get(opts, :prefix) || "public"
-        %{prefix: prefix} when is_binary(prefix) -> prefix
-        _ -> "public"
-      end
-
-    unless prefix =~ ~r/^[a-zA-Z_][a-zA-Z0-9_]*$/ do
-      raise ArgumentError, "invalid schema prefix: #{inspect(prefix)}"
-    end
-
-    prefix
   end
 end

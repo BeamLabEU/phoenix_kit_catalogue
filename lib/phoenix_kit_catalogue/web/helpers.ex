@@ -461,17 +461,6 @@ defmodule PhoenixKitCatalogue.Web.Helpers do
   def pdf_status_label("failed"), do: Gettext.gettext(PhoenixKitCatalogue.Gettext, "Failed")
   def pdf_status_label(other), do: other
 
-  @doc "Human-readable byte size with B / KB / MB / GB suffixes."
-  @spec format_byte_size(integer() | nil) :: String.t()
-  def format_byte_size(nil), do: "—"
-  def format_byte_size(bytes) when bytes < 1024, do: "#{bytes} B"
-  def format_byte_size(bytes) when bytes < 1024 * 1024, do: "#{div(bytes, 1024)} KB"
-
-  def format_byte_size(bytes) when bytes < 1024 * 1024 * 1024,
-    do: "#{div(bytes, 1024 * 1024)} MB"
-
-  def format_byte_size(bytes), do: "#{Float.round(bytes / (1024 * 1024 * 1024), 2)} GB"
-
   @doc """
   Translated relative-time label for a timestamp.
 

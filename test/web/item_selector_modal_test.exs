@@ -2405,24 +2405,24 @@ defmodule PhoenixKitCatalogue.Web.Components.ItemSelectorModalTest do
       assert render(view) =~ "Za Last Item|ZZZ-1|qty=3"
     end
 
-    test "the auto-load sentinel is the colocated hook targeting the component", %{
+    test "the auto-load sentinel is core's load_more, sending to the component", %{
       conn: conn,
       cat: cat
     } do
       {:ok, _} =
         Catalogue.create_item(%{name: "Page Two Item", sku: "P2-1", catalogue_uuid: cat.uuid})
 
-      {:ok, view, html} = open(conn, "c=#{cat.uuid}&pp=2")
+      {:ok, view, _html} = open(conn, "c=#{cat.uuid}&pp=2")
 
-      # Core's InfiniteScroll routed its push to the ROOT LiveView on
-      # every published core — a host without a load_more clause crashed
-      # and remounted, dropping the popup and every pick (external
-      # review, 2026-08-31). The colocated .AutoLoad pushes through the
-      # sentinel's own phx-target instead, so both attributes ARE the
-      # contract.
-      assert has_element?(view, "#picker-scroll-sentinel[phx-target]")
-      assert html =~ "AutoLoad"
-      refute html =~ ~s(phx-hook="InfiniteScroll")
+      # Core's InfiniteScroll sends its push to the component it sits in
+      # (a root-LiveView push would crash a host without a load_more
+      # clause), and the fallback button targets the component.
+      assert has_element?(view, ~s(#picker-scroll-sentinel[phx-hook="InfiniteScroll"]))
+
+      assert has_element?(
+               view,
+               ~s(#picker-scroll-sentinel button[phx-click="load_more"][phx-target])
+             )
 
       # The cursor carries the full list identity — the catalogue drill
       # included, so drilling re-arms it even on equal page lengths.

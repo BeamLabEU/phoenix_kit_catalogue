@@ -19,6 +19,7 @@ defmodule PhoenixKitCatalogue.Web.PdfLibraryLive do
 
   require Logger
 
+  import PhoenixKitWeb.Components.Core.EmptyState, only: [empty_state: 1]
   import PhoenixKitWeb.Components.Core.Icon, only: [icon: 1]
   import PhoenixKitWeb.Components.Core.FileUpload, only: [file_upload: 1]
   import PhoenixKitWeb.Components.Core.TableDefault
@@ -28,6 +29,7 @@ defmodule PhoenixKitCatalogue.Web.PdfLibraryLive do
   import PhoenixKitCatalogue.Web.Components,
     only: [view_toggle_instant: 1, view_storage_key: 0, actions_header_cell: 1]
 
+  alias PhoenixKit.Utils.Format
   alias PhoenixKitCatalogue.Catalogue
   alias PhoenixKitCatalogue.Catalogue.ActivityLog
   alias PhoenixKitCatalogue.Catalogue.PubSub, as: CataloguePubSub
@@ -574,21 +576,21 @@ defmodule PhoenixKitCatalogue.Web.PdfLibraryLive do
               <div class="skeleton h-16 w-full"></div>
             </div>
           <% @pdfs == [] and String.trim(@search || "") == "" -> %>
-            <div class="text-center py-12 text-base-content/60">
-              <.icon name="hero-document-text" class="w-12 h-12 mx-auto mb-2 opacity-50" />
-              <p>
-                <%= if @filter == "trashed" do %>
-                  {Gettext.gettext(PhoenixKitCatalogue.Gettext, "Trash is empty.")}
-                <% else %>
-                  {Gettext.gettext(PhoenixKitCatalogue.Gettext, "No PDFs uploaded yet.")}
-                <% end %>
-              </p>
-            </div>
+            <.empty_state
+              title={
+                if @filter == "trashed",
+                  do: Gettext.gettext(PhoenixKitCatalogue.Gettext, "Trash is empty."),
+                  else: Gettext.gettext(PhoenixKitCatalogue.Gettext, "No PDFs uploaded yet.")
+              }
+              icon="hero-document-text"
+              class="py-12"
+            />
           <% visible_pdfs == [] -> %>
-            <div class="text-center py-12 text-base-content/60">
-              <.icon name="hero-magnifying-glass" class="w-12 h-12 mx-auto mb-2 opacity-50" />
-              <p>{Gettext.gettext(PhoenixKitCatalogue.Gettext, "No PDFs matching your search.")}</p>
-            </div>
+            <.empty_state
+              title={Gettext.gettext(PhoenixKitCatalogue.Gettext, "No PDFs matching your search.")}
+              icon="hero-magnifying-glass"
+              class="py-12"
+            />
           <% true -> %>
           <.table_default
             id="pdf-library-table"
@@ -611,7 +613,7 @@ defmodule PhoenixKitCatalogue.Web.PdfLibraryLive do
                 },
                 %{
                   label: Gettext.gettext(PhoenixKitCatalogue.Gettext, "Size"),
-                  value: Helpers.format_byte_size(pdf.byte_size)
+                  value: Format.bytes(pdf.byte_size, unknown: "—")
                 },
                 %{
                   label:
@@ -666,7 +668,7 @@ defmodule PhoenixKitCatalogue.Web.PdfLibraryLive do
                     {Helpers.pdf_extraction_pages(pdf) || "—"}
                   </.table_default_cell>
                   <.table_default_cell class="text-base-content/60 whitespace-nowrap">
-                    {Helpers.format_byte_size(pdf.byte_size)}
+                    {Format.bytes(pdf.byte_size, unknown: "—")}
                   </.table_default_cell>
                   <.table_default_cell class="text-base-content/60 text-xs whitespace-nowrap">
                     {Helpers.format_time_ago(timestamp_for_filter(pdf, @filter))}

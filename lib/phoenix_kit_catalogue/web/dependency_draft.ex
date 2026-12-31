@@ -301,7 +301,7 @@ defmodule PhoenixKitCatalogue.Web.DependencyDraft do
   defp format_quantity(nil), do: ""
 
   defp format_quantity(%Decimal{} = quantity),
-    do: quantity |> Decimal.normalize() |> Decimal.to_string(:normal)
+    do: Number.format_decimal(quantity)
 
   defp default_name(%{name: name}), do: name
   defp default_name(_), do: nil

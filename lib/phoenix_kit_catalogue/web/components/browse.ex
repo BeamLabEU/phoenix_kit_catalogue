@@ -56,6 +56,7 @@ defmodule PhoenixKitCatalogue.Web.Components.Browse do
     ]
 
   alias PhoenixKit.Modules.Storage.URLSigner
+  alias PhoenixKit.Utils.Number
   alias PhoenixKitCatalogue.Catalogue
   alias PhoenixKitCatalogue.Catalogue.BrowseState
   alias PhoenixKitCatalogue.Catalogue.Translations
@@ -90,7 +91,7 @@ defmodule PhoenixKitCatalogue.Web.Components.Browse do
     do: {:price, v}
 
   def smart_fee(%Item{base_price: nil, default_unit: "percent", default_value: %Decimal{} = v}),
-    do: {:note, Decimal.to_string(Decimal.normalize(v), :normal) <> "%"}
+    do: {:note, Number.format_decimal(v) <> "%"}
 
   def smart_fee(%Item{base_price: nil, default_unit: unit}) when unit in ["flat", "percent"],
     do: {:note, gettext("Computed")}

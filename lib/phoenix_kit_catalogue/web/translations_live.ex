@@ -57,6 +57,8 @@ defmodule PhoenixKitCatalogue.Web.TranslationsLive do
 
   require Logger
 
+  import PhoenixKitWeb.Components.Core.Badge, only: [status_badge: 1]
+  import PhoenixKitWeb.Components.Core.EmptyState, only: [empty_state: 1]
   import PhoenixKitWeb.Components.Core.Icon, only: [icon: 1]
   import PhoenixKitWeb.Components.Core.Select, only: [select: 1]
   import PhoenixKitWeb.Components.Core.TableDefault
@@ -811,10 +813,11 @@ defmodule PhoenixKitCatalogue.Web.TranslationsLive do
 
         <%!-- Table --%>
         <%= if @rows == [] do %>
-          <div class="text-center py-12 text-base-content/60">
-            <.icon name="hero-language" class="w-12 h-12 mx-auto mb-2 opacity-50" />
-            <p>{gettext("No rows match the current filter.")}</p>
-          </div>
+          <.empty_state
+            title={gettext("No rows match the current filter.")}
+            icon="hero-language"
+            class="py-12"
+          />
         <% else %>
           <.table_default id="translations-table" size="sm">
             <.table_default_header>
@@ -837,9 +840,11 @@ defmodule PhoenixKitCatalogue.Web.TranslationsLive do
                 <.table_default_cell>{type_label(row.type)}</.table_default_cell>
                 <.table_default_cell>{row.lang}</.table_default_cell>
                 <.table_default_cell>
-                  <span class={"badge badge-sm #{state_badge_class(row.state)}"}>
-                    {state_label(Atom.to_string(row.state))}
-                  </span>
+                  <.status_badge
+                    status={Atom.to_string(row.state)}
+                    label={state_label(Atom.to_string(row.state))}
+                    color={state_badge_class(row.state)}
+                  />
                   <span :if={in_flight?(@in_flight, row)} class="badge badge-sm badge-outline ml-1">
                     {gettext("queued")}
                   </span>

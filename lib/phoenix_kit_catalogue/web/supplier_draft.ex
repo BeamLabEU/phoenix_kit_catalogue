@@ -21,6 +21,7 @@ defmodule PhoenixKitCatalogue.Web.SupplierDraft do
   item field does.
   """
 
+  alias PhoenixKit.Utils.Number
   alias PhoenixKitCatalogue.Catalogue
   alias PhoenixKitCatalogue.Catalogue.ItemSupplierInfos
   alias PhoenixKitCatalogue.Schemas.ItemSupplierInfo
@@ -642,5 +643,5 @@ defmodule PhoenixKitCatalogue.Web.SupplierDraft do
   defp decimal_text(nil), do: ""
 
   defp decimal_text(%Decimal{} = value),
-    do: value |> Decimal.normalize() |> Decimal.to_string(:normal)
+    do: Number.format_decimal(value)
 end

@@ -10,6 +10,7 @@ defmodule PhoenixKitCatalogue.Web.EventsLive do
 
   require Logger
 
+  import PhoenixKitWeb.Components.Core.EmptyState, only: [empty_state: 1]
   import PhoenixKitWeb.Components.Core.Icon, only: [icon: 1]
   import PhoenixKitWeb.Components.Core.Select, only: [select: 1]
 
@@ -422,10 +423,11 @@ defmodule PhoenixKitCatalogue.Web.EventsLive do
 
       <%!-- Empty state --%>
       <%= if @total == 0 and not @loading do %>
-        <div class="text-center py-12 text-base-content/60">
-          <.icon name="hero-bell-slash" class="w-12 h-12 mx-auto mb-2 opacity-50" />
-          <p>{Gettext.gettext(PhoenixKitCatalogue.Gettext, "No events recorded yet.")}</p>
-        </div>
+        <.empty_state
+          title={Gettext.gettext(PhoenixKitCatalogue.Gettext, "No events recorded yet.")}
+          icon="hero-bell-slash"
+          class="py-12"
+        />
       <% end %>
 
       <%!-- Infinite scroll sentinel --%>

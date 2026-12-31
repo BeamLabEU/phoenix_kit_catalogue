@@ -7,6 +7,7 @@ defmodule PhoenixKitCatalogue.API.Presenter do
 
   alias PhoenixKit.Modules.Storage.URLSigner
   alias PhoenixKit.Utils.Multilang
+  alias PhoenixKit.Utils.Number
   alias PhoenixKitCatalogue.API.{Attributes, Refs}
   alias PhoenixKitCatalogue.Attachments
   alias PhoenixKitCatalogue.Catalogue.Translations
@@ -103,7 +104,7 @@ defmodule PhoenixKitCatalogue.API.Presenter do
   defp value("shop", i, %{shop?: true}), do: shop(i)
   defp value(_other, _item, _extras), do: :skip
 
-  defp decimal(%Decimal{} = value), do: value |> Decimal.normalize() |> Decimal.to_string(:normal)
+  defp decimal(%Decimal{} = value), do: Number.format_decimal(value)
   defp decimal(nil), do: nil
 
   defp iso(%DateTime{} = at), do: DateTime.to_iso8601(at)

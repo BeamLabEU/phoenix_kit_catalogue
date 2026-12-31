@@ -481,7 +481,7 @@ defmodule PhoenixKitCatalogue.Web.ItemFormRecovery do
   defp decimal_text(nil), do: nil
 
   defp decimal_text(%Decimal{} = value),
-    do: value |> Decimal.normalize() |> Decimal.to_string(:normal)
+    do: Number.format_decimal(value)
 
   defp text(nil), do: ""
   defp text(value) when is_binary(value), do: String.trim(value)

@@ -74,7 +74,8 @@ defmodule PhoenixKitCatalogue.Web.Components.CatalogueBrowse do
   use Phoenix.LiveComponent
   use Gettext, backend: PhoenixKitCatalogue.Gettext
 
-  import PhoenixKitWeb.Components.Core.Icon, only: [icon: 1]
+  import PhoenixKitWeb.Components.Core.EmptyState, only: [empty_state: 1]
+  import PhoenixKitWeb.Components.Core.Pagination, only: [load_more: 1]
 
   import PhoenixKitCatalogue.Web.Components.Browse
 
@@ -372,23 +373,20 @@ defmodule PhoenixKitCatalogue.Web.Components.CatalogueBrowse do
         </.item_table>
       </div>
 
-      <div :if={@browse.items == [] and not @browse.loading?} class="text-center py-12">
-        <.icon name="hero-magnifying-glass" class="w-10 h-10 mx-auto mb-3 opacity-40" />
-        <p class="text-base-content/60">{gettext("No items match your search.")}</p>
-      </div>
+      <.empty_state
+        :if={@browse.items == [] and not @browse.loading?}
+        title={gettext("No items match your search.")}
+        icon="hero-magnifying-glass"
+        class="py-12"
+      />
 
-      <div :if={not @browse.exhausted? and @browse.items != []} class="flex justify-center py-2">
-        <button
-          type="button"
-          class="btn btn-ghost btn-sm"
-          phx-click="load_more"
-          phx-target={@myself}
-          disabled={@browse.loading?}
-        >
-          <span :if={@browse.loading?} class="loading loading-spinner loading-xs"></span>
-          {gettext("Load more")}
-        </button>
-      </div>
+      <.load_more
+        :if={not @browse.exhausted? and @browse.items != []}
+        loaded={length(@browse.items)}
+        has_more={true}
+        target={@myself}
+        class="py-2"
+      />
     </div>
     """
   end

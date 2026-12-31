@@ -85,7 +85,7 @@ defmodule PhoenixKitCatalogue.MigrationsTest do
     end
 
     for s <- Migrations.up_statements("public"), s =~ ~r/ADD CONSTRAINT/ do
-      assert s =~ ~r/DO \$\$/ and s =~ ~r/IF NOT EXISTS/
+      assert s =~ ~r/DO \$(?:pk_guard)?\$/ and s =~ ~r/IF NOT EXISTS/
     end
   end
 
@@ -241,14 +241,16 @@ defmodule PhoenixKitCatalogue.MigrationsTest do
     stmts = Migrations.up_statements("public")
 
     for name <- @constraints do
-      assert Enum.any?(stmts, fn s -> s =~ ~r/DO \$\$/ and s =~ ~r/ADD CONSTRAINT #{name}\b/ end),
+      assert Enum.any?(stmts, fn s ->
+               s =~ ~r/DO \$(?:pk_guard)?\$/ and s =~ ~r/ADD CONSTRAINT #{name}\b/
+             end),
              "missing guarded constraint #{name}"
     end
 
     # Every constraint guard is pinned (V3's data copy is a DO block too,
     # but not a guard).
     assert length(@constraints) ==
-             Enum.count(stmts, &(&1 =~ ~r/DO \$\$/ and &1 =~ "ADD CONSTRAINT"))
+             Enum.count(stmts, &(&1 =~ ~r/DO \$(?:pk_guard)?\$/ and &1 =~ "ADD CONSTRAINT"))
   end
 
   test "down only rewrites the marker" do
@@ -293,12 +295,12 @@ defmodule PhoenixKitCatalogue.MigrationsTest do
     assert "ALTER TABLE public.phoenix_kit_cat_items ADD COLUMN IF NOT EXISTS item_type character varying(20)" in stmts
 
     catalogue_check = Enum.find(stmts, &(&1 =~ "phoenix_kit_cat_catalogues_item_type_check"))
-    assert catalogue_check =~ ~r/DO \$\$/
+    assert catalogue_check =~ ~r/DO \$(?:pk_guard)?\$/
     assert catalogue_check =~ "'goods'::character varying, 'service'::character varying"
     refute catalogue_check =~ "IS NULL"
 
     item_check = Enum.find(stmts, &(&1 =~ "phoenix_kit_cat_items_item_type_check"))
-    assert item_check =~ ~r/DO \$\$/
+    assert item_check =~ ~r/DO \$(?:pk_guard)?\$/
     assert item_check =~ "(item_type IS NULL) OR"
     assert item_check =~ "'goods'::character varying, 'service'::character varying"
   end
@@ -329,7 +331,7 @@ defmodule PhoenixKitCatalogue.MigrationsTest do
     for t <- ~w(phoenix_kit_cat_catalogues phoenix_kit_cat_categories phoenix_kit_cat_items) do
       assert "ALTER TABLE public.#{t} ADD COLUMN IF NOT EXISTS ai_notes text" in stmts
       check = Enum.find(stmts, &(&1 =~ "#{t}_ai_notes_length_check"))
-      assert check =~ ~r/DO \$\$/
+      assert check =~ ~r/DO \$(?:pk_guard)?\$/
       assert check =~ "char_length(ai_notes) <= 10000"
     end
 

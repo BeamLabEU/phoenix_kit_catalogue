@@ -71,6 +71,7 @@ defmodule PhoenixKitCatalogue.Web.CatalogueDetailLive do
       table_default_cell: 1,
       sort_header_cell: 1,
       drag_handle_cell: 1,
+      drag_handle: 1,
       drag_handle_header_cell: 1
     ]
 
@@ -5409,14 +5410,11 @@ defmodule PhoenixKitCatalogue.Web.CatalogueDetailLive do
                  only the handle goes. It is the drag source, so without it
                  nothing in this row can be dragged. --%>
             <.table_default_cell class="w-8 !pr-0">
-              <span
+              <.drag_handle
                 :if={@reorderable}
                 data-tree-item={"category:" <> cat.uuid}
-                class="pk-drag-handle cursor-grab text-base-content/30 hover:text-base-content/60"
                 title={gettext("Drag to reorder or nest")}
-              >
-                <.icon name="hero-bars-3" class="w-4 h-4" />
-              </span>
+              />
             </.table_default_cell>
             <.table_default_cell class="w-8">
               <input
@@ -5993,14 +5991,11 @@ defmodule PhoenixKitCatalogue.Web.CatalogueDetailLive do
             class="col-span-full rounded-lg border border-base-300 bg-base-200/40 p-3 flex flex-col gap-2"
           >
             <div class="flex items-center gap-2 min-w-0">
-              <span
+              <.drag_handle
                 :if={@reorderable}
                 data-tree-item={"category:" <> cat.uuid}
-                class="pk-drag-handle cursor-grab active:cursor-grabbing text-base-content/40 hover:text-base-content/70"
                 title={gettext("Drag to reorder or nest")}
-              >
-                <.icon name="hero-bars-3" class="w-4 h-4" />
-              </span>
+              />
               <input
                 type="checkbox"
                 class="checkbox checkbox-xs"
