@@ -4553,6 +4553,8 @@ defmodule PhoenixKitCatalogue.Web.CataloguesLive do
     <div :if={@items != []} class={["relative transition-opacity", @loading && "opacity-50"]}>
       <.table_default id="item-search-results-table" variant="zebra" {table_fit()}>
         <.table_default_header>
+          <%!-- Its own order, not column_priority/1's: a hit can come from any
+               catalogue, so where it lives outlasts its SKU. --%>
           <.table_default_row>
             <.table_default_header_cell data-col-lead>
               {Gettext.gettext(PhoenixKitCatalogue.Gettext, "Name")}

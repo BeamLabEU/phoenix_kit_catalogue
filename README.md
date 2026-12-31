@@ -79,7 +79,7 @@ env: %{"NODE_PATH" => [Path.expand("../deps", __DIR__), Mix.Project.build_path()
 Without the import the components still render and work server-side,
 but everything the hooks add is silently absent — the browser console
 logs `unknown hook found` for `.ItemPicker`, `.QtySignal`, `.ScrollTop`
-and `.AutoLoad`.
+and `.ColumnToggle`.
 
 **Two more hooks ship the other way.** The admin pages' tree
 drag-and-drop (`CatalogueTreeDnD`) and the table/card view memory

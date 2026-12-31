@@ -11,7 +11,6 @@ defmodule PhoenixKitCatalogue.MigrationsVersionTest do
   alias PhoenixKitCatalogue.Test.Repo, as: VersionRepo
 
   @moduletag :integration
-  @moduletag :needs_unreleased_core
 
   @prefix "pk_mc_version_test"
   @table "phoenix_kit_cat_catalogues"

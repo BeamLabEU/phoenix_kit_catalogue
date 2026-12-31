@@ -33,12 +33,9 @@ defmodule PhoenixKitCatalogue.AttachmentsTest do
     test "1 KB to 1 MB render as KB with one decimal" do
       assert Attachments.format_file_size(1_000) == "1.0 KB"
       assert Attachments.format_file_size(1_500) == "1.5 KB"
-      # Float.round(999_999 / 1_000, 1) renders in scientific notation
-      # ("1.0e3 KB"); pin the actual current behaviour rather than the
-      # naive expectation. A future tightening can switch to
-      # :erlang.float_to_binary with explicit decimals if the sci-notation
-      # output is undesirable.
-      assert Attachments.format_file_size(999_999) =~ "KB"
+      assert Attachments.format_file_size(999_949) == "999.9 KB"
+      # Rounds to 1000 KB, which core writes in the next unit.
+      assert Attachments.format_file_size(999_999) == "1.0 MB"
     end
 
     test "1 MB to 1 GB render as MB with one decimal" do

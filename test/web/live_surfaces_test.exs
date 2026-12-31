@@ -751,8 +751,8 @@ defmodule PhoenixKitCatalogue.Web.LiveSurfacesTest do
 
       {:ok, _} = Catalogue.permanently_delete_catalogue(cat)
 
-      Process.sleep(900)
-      assert_redirect(view, @base)
+      # Waits for the flash to end, however long a busy machine takes.
+      assert_redirect(view, @base, 5_000)
     end
 
     test "a pending cross-tab bulk flash holds the reload until the apply step",

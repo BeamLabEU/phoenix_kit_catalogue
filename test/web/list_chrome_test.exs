@@ -110,6 +110,19 @@ defmodule PhoenixKitCatalogue.Web.ListChromeTest do
     end
   end
 
+  test "every row lines up with the header: the item search results", %{conn: conn} do
+    catalogue = fixture_catalogue(%{name: "Doors"})
+    category = fixture_category(catalogue, %{name: "Oak"})
+    fixture_item(%{name: "Plain door", catalogue_uuid: catalogue.uuid})
+    fixture_item(%{name: "Oak door", sku: "D-1", category_uuid: category.uuid})
+
+    {:ok, view, _html} = live(conn, "#{@base}?q=door")
+    html = render_async(view)
+
+    assert html =~ "Oak door" and html =~ "Plain door"
+    assert_rows_line_up(html, ["item-search-results-table-fit"])
+  end
+
   describe "the index" do
     test "sort, Columns and the view switch live in View options, not on the row", %{conn: conn} do
       {:ok, _view, html} = live(conn, @base)
