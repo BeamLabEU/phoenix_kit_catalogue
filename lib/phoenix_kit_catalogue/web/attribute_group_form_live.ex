@@ -25,6 +25,8 @@ defmodule PhoenixKitCatalogue.Web.AttributeGroupFormLive do
   import PhoenixKitWeb.Components.Core.Modal, only: [confirm_modal: 1]
   import PhoenixKitWeb.Components.Core.Button, only: [button: 1]
   import PhoenixKitWeb.Components.Core.Select, only: [select: 1]
+  import PhoenixKitWeb.Components.Core.DraggableList, only: [draggable_list: 1]
+  import PhoenixKitWeb.Components.Core.TableDefault, only: [drag_handle: 1]
 
   import PhoenixKitCatalogue.Web.Helpers,
     only: [
@@ -841,15 +843,16 @@ defmodule PhoenixKitCatalogue.Web.AttributeGroupFormLive do
                 )}
               </p>
 
-              <div
+              <.draggable_list
                 :if={@group.attributes != []}
                 id="attribute-rows"
-                phx-hook="SortableGrid"
-                data-sortable="true"
-                data-sortable-event="reorder_attributes"
-                data-sortable-items=".sortable-item"
-                data-sortable-handle=".pk-drag-handle"
-                class="flex flex-col gap-3"
+                items={@group.attributes}
+                item_id={& &1.uuid}
+                on_reorder="reorder_attributes"
+                layout={:list}
+                gap="gap-3"
+                sortable_handle=".pk-drag-handle"
+                item_class="rounded-lg border border-base-content/10 bg-base-content/5 p-3 flex flex-col gap-3"
               >
                 <%!-- The inline per-row editors below stay on RAW inputs/
                      selects deliberately (L029 triage, AI-panel reviewed):
@@ -858,15 +861,9 @@ defmodule PhoenixKitCatalogue.Web.AttributeGroupFormLive do
                      draft-map single-field forms with no changeset to wire
                      feedback to. Labeled, changeset/draft-backed fields
                      elsewhere in this module DO use the kit. --%>
-                <div
-                  :for={attribute <- @group.attributes}
-                  class="sortable-item rounded-lg border border-base-content/10 bg-base-content/5 p-3 flex flex-col gap-3"
-                  data-id={attribute.uuid}
-                >
+                <:item :let={attribute}>
                   <div class="flex items-center gap-2">
-                    <span class="pk-drag-handle cursor-grab inline-flex items-center text-base-content/40 hover:text-base-content/70">
-                      <.icon name="hero-bars-3" class="w-4 h-4" />
-                    </span>
+                    <.drag_handle />
                     <input
                       id={"attr-name-#{attribute.uuid}-#{@current_lang}"}
                       type="text"
@@ -1011,8 +1008,8 @@ defmodule PhoenixKitCatalogue.Web.AttributeGroupFormLive do
                       </.button>
                     </form>
                   </div>
-                </div>
-              </div>
+                </:item>
+              </.draggable_list>
 
               <%!-- Add attribute — its own form so Enter adds. --%>
               <form

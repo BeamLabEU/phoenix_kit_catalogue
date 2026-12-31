@@ -13,10 +13,11 @@ defmodule PhoenixKitCatalogue.Web.PdfDetailLive do
 
   require Logger
 
+  import PhoenixKitWeb.Components.Core.Badge, only: [status_badge: 1]
   import PhoenixKitWeb.Components.Core.Icon, only: [icon: 1]
 
-  alias PhoenixKitCatalogue.Catalogue
   alias PhoenixKit.Utils.Format
+  alias PhoenixKitCatalogue.Catalogue
   alias PhoenixKitCatalogue.Catalogue.PubSub, as: CataloguePubSub
   alias PhoenixKitCatalogue.Paths
   alias PhoenixKitCatalogue.Web.Helpers
@@ -192,9 +193,11 @@ defmodule PhoenixKitCatalogue.Web.PdfDetailLive do
           </div>
 
           <div class="flex items-center gap-3 mt-2 text-xs text-base-content/60">
-            <span class={"badge badge-sm #{Helpers.pdf_status_badge_class(Helpers.pdf_extraction_status(@pdf))}"}>
-              {Helpers.pdf_status_label(Helpers.pdf_extraction_status(@pdf))}
-            </span>
+            <.status_badge
+              status={Helpers.pdf_extraction_status(@pdf)}
+              label={Helpers.pdf_status_label(Helpers.pdf_extraction_status(@pdf))}
+              color={Helpers.pdf_status_badge_class(Helpers.pdf_extraction_status(@pdf))}
+            />
             <%= if Helpers.pdf_extraction_pages(@pdf) do %>
               <span>
                 {Gettext.gettext(PhoenixKitCatalogue.Gettext, "%{count} pages",

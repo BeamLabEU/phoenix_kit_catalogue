@@ -17,6 +17,8 @@ defmodule PhoenixKitCatalogue.Web.ItemFormLive do
   import PhoenixKitWeb.Components.Core.Select, only: [select: 1]
   import PhoenixKitWeb.Components.Core.Button, only: [button: 1]
   import PhoenixKitWeb.Components.Core.Modal, only: [modal: 1]
+  import PhoenixKitWeb.Components.Core.DraggableList, only: [draggable_list: 1]
+  import PhoenixKitWeb.Components.Core.TableDefault, only: [drag_handle: 1]
   import PhoenixKitWeb.Components.Core.PkLink, only: [pk_link: 1]
 
   import PhoenixKitWeb.Components.Core.TableRowMenu,
@@ -4359,26 +4361,21 @@ defmodule PhoenixKitCatalogue.Web.ItemFormLive do
                 </.link>
               </div>
 
-              <div
+              <.draggable_list
                 :if={@staged_set_uuids != []}
                 id="staged-set-rows"
-                phx-hook="SortableGrid"
-                data-sortable="true"
-                data-sortable-event="reorder_staged_sets"
-                data-sortable-items=".sortable-item"
-                data-sortable-handle=".pk-drag-handle"
-                class="flex flex-col gap-2"
+                items={@staged_set_uuids}
+                item_id={& &1}
+                on_reorder="reorder_staged_sets"
+                layout={:list}
+                gap="gap-2"
+                sortable_handle=".pk-drag-handle"
+                item_class="rounded-lg border border-base-content/10 bg-base-content/5 p-3 flex flex-col gap-2"
               >
-                <div
-                  :for={uuid <- @staged_set_uuids}
-                  class="sortable-item rounded-lg border border-base-content/10 bg-base-content/5 p-3 flex flex-col gap-2"
-                  data-id={uuid}
-                >
+                <:item :let={uuid}>
                   <% preview = @set_previews[uuid] %>
                   <div class="flex items-center gap-2">
-                    <span class="pk-drag-handle cursor-grab inline-flex items-center text-base-content/40 hover:text-base-content/70">
-                      <.icon name="hero-bars-3" class="w-4 h-4" />
-                    </span>
+                    <.drag_handle />
                     <span class="font-medium text-sm flex-1 min-w-0 truncate">
                       {(preview && preview.name) || staged_set_name(assigns, uuid)}
                     </span>
@@ -4528,8 +4525,8 @@ defmodule PhoenixKitCatalogue.Web.ItemFormLive do
                       </span>
                     </div>
                   </div>
-                </div>
-              </div>
+                </:item>
+              </.draggable_list>
 
               <%!-- id carries the staged count: after a pick the select
                    re-mounts fresh (a focused select is never patched, so
@@ -4971,14 +4968,18 @@ defmodule PhoenixKitCatalogue.Web.ItemFormLive do
 
           <%!-- Supplier price-history modal — read-only, compact. Shows closed
                revision rows for the selected item/supplier pair. --%>
-          <dialog :if={@supplier_history_open} open class="modal">
-            <div class="modal-box max-w-lg">
-              <h3 class="font-bold text-lg mb-4">
-                {Gettext.gettext(PhoenixKitCatalogue.Gettext, "Price history")}
-                <span :if={@supplier_history_name} class="font-normal text-base-content/60 ml-1">
-                  — {@supplier_history_name}
-                </span>
-              </h3>
+          <.modal
+            show={@supplier_history_open}
+            on_close="close_supplier_history"
+            id="supplier-history-modal"
+            max_width="lg"
+          >
+            <:title>
+              {Gettext.gettext(PhoenixKitCatalogue.Gettext, "Price history")}
+              <span :if={@supplier_history_name} class="font-normal text-base-content/60">
+                — {@supplier_history_name}
+              </span>
+            </:title>
               <div :if={@supplier_history_rows == []} class="text-sm text-base-content/50 italic py-2">
                 {Gettext.gettext(PhoenixKitCatalogue.Gettext, "No price history.")}
               </div>
@@ -5018,14 +5019,12 @@ defmodule PhoenixKitCatalogue.Web.ItemFormLive do
                   </tbody>
                 </table>
               </div>
-              <div class="modal-action">
+            <:actions>
                 <button type="button" phx-click="close_supplier_history" class="btn btn-sm">
                   {Gettext.gettext(PhoenixKitCatalogue.Gettext, "Close")}
                 </button>
-              </div>
-            </div>
-            <div class="modal-backdrop" phx-click="close_supplier_history"></div>
-          </dialog>
+            </:actions>
+          </.modal>
           </div>
         </div>
 

@@ -107,6 +107,7 @@ defmodule PhoenixKitCatalogue.Web.Components do
   alias PhoenixKitCatalogue.Metadata
   alias PhoenixKitCatalogue.Schemas.Item
   alias PhoenixKitCatalogue.Web.Helpers
+  alias PhoenixKitWeb.Components.Core.Badge
 
   # ═══════════════════════════════════════════════════════════════════
   # Featured image card
@@ -373,13 +374,7 @@ defmodule PhoenixKitCatalogue.Web.Components do
           >
             <:item :let={file}>
               <div class="flex items-center gap-3 rounded-md border border-base-300 bg-base-200/30 p-3">
-                <span
-                  :if={length(@files_state.files) > 1}
-                  class="pk-drag-handle shrink-0 cursor-grab text-base-content/30 hover:text-base-content/60"
-                  title={Gettext.gettext(PhoenixKitCatalogue.Gettext, "Drag to reorder")}
-                >
-                  <.icon name="hero-bars-3" class="w-4 h-4" />
-                </span>
+                <.drag_handle :if={length(@files_state.files) > 1} />
               <%= if file.file_type == "image" do %>
                 <a
                   href={URLSigner.signed_url(file.uuid, "original")}
@@ -1977,17 +1972,22 @@ defmodule PhoenixKitCatalogue.Web.Components do
     """
   end
 
-  # ── Local status badge (catalogue statuses don't match upstream badge variants)
+  # ── Status badge: core's `<.status_badge>` with the catalogue's translated
+  # label and its own colours (core maps "inactive" to ghost, the catalogue
+  # shows it as a warning, and an unknown status as neutral).
 
   @doc false
   attr(:status, :string, required: true)
-  attr(:size, :atom, default: :sm)
+  attr(:size, :atom, default: :sm, values: [:xs, :sm, :md, :lg])
 
   def status_badge(assigns) do
     ~H"""
-    <div class={["badge", status_class(@status), size_class(@size)]}>
-      {status_label(@status)}
-    </div>
+    <Badge.status_badge
+      status={@status}
+      label={status_label(@status)}
+      color={status_class(@status)}
+      size={@size}
+    />
     """
   end
 
@@ -1997,15 +1997,7 @@ defmodule PhoenixKitCatalogue.Web.Components do
   defp status_class("inactive"), do: "badge-warning"
   defp status_class(_), do: "badge-neutral"
 
-  # One implementation, in `Web.Helpers.status_label/1` (this was a
-  # byte-identical private copy — sweep, 2026-09-13).
   defp status_label(status), do: Helpers.status_label(status)
-
-  defp size_class(:xs), do: "badge-xs"
-  defp size_class(:sm), do: "badge-sm"
-  defp size_class(:md), do: ""
-  defp size_class(:lg), do: "badge-lg"
-  defp size_class(_), do: ""
 
   # ═══════════════════════════════════════════════════════════════════
   # Search input
@@ -2653,13 +2645,7 @@ defmodule PhoenixKitCatalogue.Web.Components do
         name={"rule_shown[#{@catalogue.uuid}]"}
         value={Number.format_decimal(@rule_value)}
       />
-      <div
-        :if={@draggable}
-        class="pk-drag-handle cursor-grab active:cursor-grabbing text-base-content/30 hover:text-base-content/70 select-none"
-        title={Gettext.gettext(PhoenixKitCatalogue.Gettext, "Drag to reorder")}
-      >
-        <.icon name="hero-bars-3" class="w-4 h-4" />
-      </div>
+      <.drag_handle :if={@draggable} class="select-none" />
       <label class="flex items-center gap-2 flex-1 min-w-0 cursor-pointer">
         <input
           type="checkbox"
@@ -3181,13 +3167,7 @@ defmodule PhoenixKitCatalogue.Web.Components do
                (deliberate product call, 2026-08-14). --%>
           <.table_default_cell :if={!is_nil(@on_reorder) or @selectable} class="w-10">
             <div class="flex items-center gap-1.5">
-              <span
-                :if={@on_reorder}
-                class="pk-drag-handle cursor-grab active:cursor-grabbing text-base-content/40 hover:text-base-content/70 transition-colors"
-                title={Gettext.gettext(PhoenixKitCatalogue.Gettext, "Drag to reorder")}
-              >
-                <.icon name="hero-bars-3" class="w-4 h-4" />
-              </span>
+              <.drag_handle :if={@on_reorder} />
               <input
                 :if={@selectable and @on_toggle_select}
                 type="checkbox"

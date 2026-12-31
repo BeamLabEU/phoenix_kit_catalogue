@@ -331,6 +331,7 @@ defmodule PhoenixKitCatalogue.Web.Components.ItemSelectorModal do
   import PhoenixKitWeb.Components.Core.Icon, only: [icon: 1]
 
   import PhoenixKitWeb.Components.Core.Modal, only: [modal: 1]
+  import PhoenixKitWeb.Components.Core.Pagination, only: [load_more: 1]
 
   import PhoenixKitWeb.Components.Core.TableDefault,
     only: [
@@ -3259,75 +3260,21 @@ defmodule PhoenixKitCatalogue.Web.Components.ItemSelectorModal do
               </p>
             </div>
 
-            <%!-- Auto-load sentinel. COLOCATED, not core's InfiniteScroll:
-            that hook routes its push to the root LiveView on every
-            published core (the CID-aware routing is unreleased), which
-            crashes hosts without a load_more clause and silently drives
-            hosts that have one (external review, 2026-08-31). This one
-            pushes via pushEventTo(this.el), which resolves through the
-            sentinel's own phx-target — the component — on every core.
-            The button below stays as the no-JS / recovery fallback.
-            Cursor = the full list identity (catalogue drill included) +
-            length, so only a genuinely new page re-arms it; a no-op load
-            releases the guard via the watchdog, worst case a brief stall
-            the button recovers. --%>
-            <div
+            <%!-- Core's load_more: the InfiniteScroll hook sends to the
+            component it sits in, and the button stays as the no-JS /
+            recovery fallback. Cursor = the full list identity (catalogue
+            drill included) + length, so only a genuinely new page re-arms
+            it; a no-op load releases the guard via the hook's watchdog. --%>
+            <.load_more
               :if={not @browse.exhausted? and @browse.items != []}
               id={"#{@id}-scroll-sentinel"}
-              phx-hook=".AutoLoad"
-              phx-target={@myself}
-              data-cursor={"#{@browse.catalogue_uuid}|#{@browse.category_uuid}|#{@browse.search}|#{length(@browse.items)}"}
-            >
-              <script :type={Phoenix.LiveView.ColocatedHook} name=".AutoLoad">
-                export default {
-                  maybeLoad() {
-                    if (this.loading) return
-                    this.loading = true
-                    this.pushEventTo(this.el, "load_more", {})
-                    clearTimeout(this.loadTimer)
-                    this.loadTimer = setTimeout(() => { this.loading = false }, 2000)
-                  },
-                  mounted() {
-                    this.intersecting = false
-                    this.loading = false
-                    this.lastCursor = this.el.dataset.cursor
-                    this.observer = new IntersectionObserver((entries) => {
-                      this.intersecting = entries[0].isIntersecting
-                      if (this.intersecting) this.maybeLoad()
-                    }, {rootMargin: "200px"})
-                    this.observer.observe(this.el)
-                  },
-                  updated() {
-                    if (this.el.dataset.cursor !== this.lastCursor) {
-                      this.lastCursor = this.el.dataset.cursor
-                      this.loading = false
-                      clearTimeout(this.loadTimer)
-                      if (this.intersecting) this.maybeLoad()
-                    }
-                  },
-                  destroyed() {
-                    clearTimeout(this.loadTimer)
-                    if (this.observer) this.observer.disconnect()
-                  }
-                }
-              </script>
-            </div>
-            <div :if={not @browse.exhausted? and @browse.items != []} class="flex justify-center py-3">
-              <%!-- The spinner rides LiveView's phx-click-loading class —
-              INSTANT, client-applied. The old server-assign gate never
-              showed: the fetch is synchronous, so loading? is never true
-              in an observable render. --%>
-              <button
-                type="button"
-                class="btn btn-ghost btn-sm phx-click-loading:pointer-events-none"
-                phx-click="load_more"
-                phx-target={@myself}
-              >
-                <span class="loading loading-spinner loading-xs hidden phx-click-loading:inline-block">
-                </span>
-                {gettext("Load more")}
-              </button>
-            </div>
+              loaded={length(@browse.items)}
+              has_more={true}
+              infinite
+              cursor={"#{@browse.catalogue_uuid}|#{@browse.category_uuid}|#{@browse.search}|#{length(@browse.items)}"}
+              target={@myself}
+              class="py-3"
+            />
             </div>
           </div>
 

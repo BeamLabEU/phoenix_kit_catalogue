@@ -4550,41 +4550,50 @@ defmodule PhoenixKitCatalogue.Web.CataloguesLive do
         </p>
       </div>
     </div>
-    <div :if={@items != []} class={["relative overflow-x-auto transition-opacity", @loading && "opacity-50"]}>
-      <table class="table table-zebra w-full">
-        <thead>
-          <tr>
-            <th>{Gettext.gettext(PhoenixKitCatalogue.Gettext, "Name")}</th>
-            <th class="w-px whitespace-nowrap">{Gettext.gettext(PhoenixKitCatalogue.Gettext, "SKU")}</th>
-            <th class="w-px whitespace-nowrap">{Gettext.gettext(PhoenixKitCatalogue.Gettext, "Catalogue")}</th>
-            <th class="w-px whitespace-nowrap">{Gettext.gettext(PhoenixKitCatalogue.Gettext, "Category")}</th>
-            <th class="w-px whitespace-nowrap">{Gettext.gettext(PhoenixKitCatalogue.Gettext, "Status")}</th>
+    <div :if={@items != []} class={["relative transition-opacity", @loading && "opacity-50"]}>
+      <.table_default id="item-search-results-table" variant="zebra" {table_fit()}>
+        <.table_default_header>
+          <.table_default_row>
+            <.table_default_header_cell data-col-lead>
+              {Gettext.gettext(PhoenixKitCatalogue.Gettext, "Name")}
+            </.table_default_header_cell>
+            <.table_default_header_cell class="w-px whitespace-nowrap" data-col-priority="3">
+              {Gettext.gettext(PhoenixKitCatalogue.Gettext, "SKU")}
+            </.table_default_header_cell>
+            <.table_default_header_cell class="w-px whitespace-nowrap" data-col-priority="2">
+              {Gettext.gettext(PhoenixKitCatalogue.Gettext, "Catalogue")}
+            </.table_default_header_cell>
+            <.table_default_header_cell class="w-px whitespace-nowrap" data-col-priority="4">
+              {Gettext.gettext(PhoenixKitCatalogue.Gettext, "Category")}
+            </.table_default_header_cell>
+            <.table_default_header_cell class="w-px whitespace-nowrap" data-col-priority="1">
+              {Gettext.gettext(PhoenixKitCatalogue.Gettext, "Status")}
+            </.table_default_header_cell>
             <.actions_header_cell />
-          </tr>
-        </thead>
-        <tbody>
-          <tr
+          </.table_default_row>
+        </.table_default_header>
+        <.table_default_body>
+          <.table_default_row
             :for={item <- @items}
             id={"item-result-#{item.uuid}"}
-            class="hover"
             data-row-menu-context={@context_menu}
           >
-            <td>
+            <.table_default_cell>
               <.link
                 navigate={item_result_path(item)}
                 class="font-medium link link-hover"
               >
                 {item.name}
               </.link>
-            </td>
-            <td class="font-mono text-xs whitespace-nowrap">{item.sku}</td>
-            <td class="whitespace-nowrap">{item.catalogue && item.catalogue.name}</td>
-            <td class="text-base-content/70 whitespace-nowrap">
+            </.table_default_cell>
+            <.table_default_cell class="font-mono text-xs whitespace-nowrap">{item.sku}</.table_default_cell>
+            <.table_default_cell class="whitespace-nowrap">{item.catalogue && item.catalogue.name}</.table_default_cell>
+            <.table_default_cell class="text-base-content/70 whitespace-nowrap">
               {(item.category && item.category.name) ||
                 Gettext.gettext(PhoenixKitCatalogue.Gettext, "Uncategorized")}
-            </td>
-            <td class="whitespace-nowrap"><.status_badge status={item.status} size={:sm} /></td>
-            <td class="text-right whitespace-nowrap">
+            </.table_default_cell>
+            <.table_default_cell class="whitespace-nowrap"><.status_badge status={item.status} size={:sm} /></.table_default_cell>
+            <.table_default_cell class="text-right whitespace-nowrap">
               <.table_row_menu mode="auto" id={"item-result-menu-#{item.uuid}"}>
                 <.table_row_menu_link
                   navigate={Paths.item_edit(item.uuid)}
@@ -4597,10 +4606,10 @@ defmodule PhoenixKitCatalogue.Web.CataloguesLive do
                   label={gettext("View in catalogue")}
                 />
               </.table_row_menu>
-            </td>
-          </tr>
-        </tbody>
-      </table>
+            </.table_default_cell>
+          </.table_default_row>
+        </.table_default_body>
+      </.table_default>
     </div>
     <.load_more
       :if={@items != []}
