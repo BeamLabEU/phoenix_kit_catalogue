@@ -452,6 +452,11 @@ in hosts; tests replay `up_statements/2` directly through the repo (`up/1` uses
   type — not only for an added column or table. The V2–V5 sections of the
   migrations moduledoc still argue "outside the resolver's reach": that was
   the reason when they were written, under a core that audited these tables.
+- **The version is read through core's `ModuleChain`**, which raises
+  `UnreadableError` when the database cannot be read and never answers `0`
+  for it: `0` means "not installed", and `mix phoenix_kit.update` answers that
+  with a migration from V1. Do not rescue it into a number, except where a `0`
+  only refuses (`API.Common.ensure_schema/1`).
 - Statements stay idempotent (`CREATE TABLE IF NOT EXISTS`, guarded
   `DO $$ … pg_constraint … $$`). The chain replays every version on each run,
   so a one-time data copy (V3: the old `custom_fields` view configs into core's
@@ -699,6 +704,15 @@ Pointers, not docs — the moduledocs are the contract.
   `Web.SupplierDraft`, keyed by supplier because a price revision replaces the
   row's uuid, and applied after the item saves; a value that would not save
   blocks the whole save.
+- **Item form: staged state survives a reconnect** — a reconnect mounts a new
+  process, so anything the form holds only in assigns is carried in hidden
+  fields and put back by the form's `phx-auto-recover`
+  (`Web.ItemFormRecovery`; the Dependencies rows are a form of their own,
+  `DependencyDraft.restore/6`). Each compares with what the page was loaded
+  with, so only the person's own changes go back over a fresh read. New staged
+  state is added there too, or it is lost without a word; the form that
+  carries it must render even when empty, since LiveView recovers a form only
+  into one with the same id.
 - **Dimensions and unit conversions** — an item's `unit` is its base unit;
   `Catalogue.convert/5` converts a quantity between it, `m2`, `m3` and
   `pack` from the item's dimensions and pack size (the supplier row's pack

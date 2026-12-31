@@ -10,7 +10,9 @@ defmodule PhoenixKitCatalogue.Web.ItemFormRecoveryTest do
   use PhoenixKitCatalogue.LiveCase
 
   alias PhoenixKitCatalogue.Catalogue
+  alias PhoenixKitCatalogue.Catalogue.AttributeSets
   alias PhoenixKitCatalogue.Catalogue.ItemSupplierInfos
+  alias PhoenixKitWeb.Components.TreePicker
   alias Plug.Conn.Query
 
   @base "/en/admin/catalogues"
@@ -18,6 +20,8 @@ defmodule PhoenixKitCatalogue.Web.ItemFormRecoveryTest do
   @elsewhere "This item was changed elsewhere while the connection was down."
   @rules_gone "Rules for catalogues that are no longer available were not restored."
   @suppliers_gone "Changes for suppliers that are no longer available were not restored."
+  @sets_gone "Attribute sets or values that are no longer available were not restored."
+  @dependencies_gone "Dependencies that are no longer available were not restored."
 
   defp edit_url(item), do: "#{@base}/items/#{item.uuid}/edit"
   defp new_url(catalogue), do: "#{@base}/#{catalogue.uuid}/items/new"
@@ -33,6 +37,17 @@ defmodule PhoenixKitCatalogue.Web.ItemFormRecoveryTest do
   # foreign change in a test: a connected page would be refreshed by it.
   defp page(view), do: view |> render() |> form_params()
 
+  # The Dependencies rows are a form of their own, recovered first, as the
+  # browser does: in the order the forms stand on the page.
+  defp rows_page(view), do: view |> render() |> form_params("#dependency-rows-form")
+
+  defp reconnect_rows(conn, url, rows, offline \\ & &1) do
+    view = open(conn, url)
+    event = recovery_event(render(view), "#dependency-rows-form")
+    render_hook(view, event, offline.(rows))
+    view
+  end
+
   # The new process takes those fields. `offline` changes them the way
   # typing or ticking with no connection would.
   defp reconnect(conn, url, page, offline \\ & &1) do
@@ -43,16 +58,16 @@ defmodule PhoenixKitCatalogue.Web.ItemFormRecoveryTest do
 
   # What LiveView sends a form's recovery to: its `phx-auto-recover`, else
   # its `phx-change`.
-  defp recovery_event(html) do
-    form = html |> LazyHTML.from_fragment() |> LazyHTML.query("#item-form")
+  defp recovery_event(html, selector \\ "#item-form") do
+    form = html |> LazyHTML.from_fragment() |> LazyHTML.query(selector)
 
     List.first(LazyHTML.attribute(form, "phx-auto-recover")) ||
       List.first(LazyHTML.attribute(form, "phx-change"))
   end
 
   # The form's successful controls, as `FormData` collects them.
-  defp form_params(html) do
-    form = html |> LazyHTML.from_fragment() |> LazyHTML.query("#item-form")
+  defp form_params(html, selector \\ "#item-form") do
+    form = html |> LazyHTML.from_fragment() |> LazyHTML.query(selector)
 
     ~w(input select textarea)
     |> Enum.flat_map(fn tag ->
@@ -717,6 +732,359 @@ defmodule PhoenixKitCatalogue.Web.ItemFormRecoveryTest do
     end
   end
 
+  # ── Metadata fields ──────────────────────────────────────────────────
+
+  defp saved_meta(item), do: Catalogue.get_item(item.uuid).data["meta"] || %{}
+
+  describe "metadata fields" do
+    setup :standard
+
+    setup c do
+      {:ok, item} =
+        Catalogue.update_item(c.item, %{
+          "data" => %{"meta" => %{"color" => "Oak", "width" => "8"}}
+        })
+
+      %{item: item}
+    end
+
+    test "one added and one removed, with what was typed", %{conn: conn} = c do
+      view = open(conn, edit_url(c.item))
+      render_click(view, "add_meta_field", %{"key" => "finish"})
+      render_click(view, "remove_meta_field", %{"key" => "width"})
+
+      view =
+        reconnect(conn, edit_url(c.item), page(view), &put_field(&1, ["meta", "finish"], "Matt"))
+
+      save(view)
+      assert saved_meta(c.item) == %{"color" => "Oak", "finish" => "Matt"}
+    end
+
+    test "all of them removed", %{conn: conn} = c do
+      view = open(conn, edit_url(c.item))
+      for key <- ~w(color width), do: render_click(view, "remove_meta_field", %{"key" => key})
+
+      view = reconnect(conn, edit_url(c.item), page(view))
+      save(view)
+      assert saved_meta(c.item) == %{}
+    end
+
+    test "one left blank by a save, then typed into with no connection", %{conn: conn} = c do
+      view = open(conn, edit_url(c.item))
+      render_click(view, "add_meta_field", %{"key" => "finish"})
+      view |> form("#item-form") |> render_submit(%{"save_action" => "stay"})
+      assert has_element?(view, ~s([name="meta[finish]"]))
+      refute Map.has_key?(saved_meta(c.item), "finish")
+
+      view =
+        reconnect(conn, edit_url(c.item), page(view), &put_field(&1, ["meta", "finish"], "Matt"))
+
+      save(view)
+      assert saved_meta(c.item)["finish"] == "Matt"
+    end
+
+    test "a field added elsewhere stays beside one added here", %{conn: conn} = c do
+      view = open(conn, edit_url(c.item))
+      render_click(view, "add_meta_field", %{"key" => "finish"})
+      dropped = page(view)
+
+      {:ok, _} =
+        Catalogue.update_item(c.item, %{
+          "data" => %{"meta" => %{"color" => "Oak", "width" => "8", "depth" => "3"}}
+        })
+
+      view =
+        reconnect(conn, edit_url(c.item), dropped, &put_field(&1, ["meta", "finish"], "Matt"))
+
+      assert render(view) =~ @elsewhere
+      save(view)
+
+      assert saved_meta(c.item) ==
+               %{"color" => "Oak", "width" => "8", "depth" => "3", "finish" => "Matt"}
+    end
+
+    test "a field nobody defined is not taken", %{conn: conn} = c do
+      view = open(conn, edit_url(c.item))
+
+      view =
+        reconnect(conn, edit_url(c.item), page(view), fn params ->
+          params
+          |> put_in(["recover", "staged"], JSON.encode!(%{"meta" => ~w(color width forged)}))
+          |> put_field(["meta", "forged"], "x")
+        end)
+
+      save(view)
+      assert saved_meta(c.item) == %{"color" => "Oak", "width" => "8"}
+    end
+  end
+
+  # ── Dependencies ─────────────────────────────────────────────────────
+
+  defp needs(_context) do
+    screws = fixture_catalogue(%{name: "Screws"})
+
+    items =
+      for name <- ~w(short long glue), into: %{} do
+        {String.to_atom(name), fixture_item(%{name: name, catalogue_uuid: screws.uuid})}
+      end
+
+    Map.put(items, :screws, screws)
+  end
+
+  defp put_needs!(item, needs) do
+    {:ok, _} =
+      Catalogue.put_item_dependencies(
+        item,
+        for({target, quantity} <- needs, do: %{target: {:item, target.uuid}, quantity: quantity})
+      )
+  end
+
+  defp saved_needs(item) do
+    for dependency <- Catalogue.list_item_dependencies(item),
+        do: {dependency.target_item_uuid, Decimal.to_integer(dependency.quantity)}
+  end
+
+  defp add_need(view, target, quantity) do
+    render_click(view, "dependency_open_picker", %{})
+    send(view.pid, {TreePicker, "dependency-place-picker", "item:" <> target.uuid})
+    render(view)
+    render_submit(view, "dependency_picker_confirm", %{"picker" => %{"quantity" => quantity}})
+  end
+
+  defp type_quantity(params, target, quantity),
+    do: put_field(params, ["dependencies", target.uuid, "quantity"], quantity)
+
+  describe "dependencies" do
+    setup [:standard, :needs]
+
+    test "the first row added, with the quantity typed after the drop", %{conn: conn} = c do
+      view = open(conn, edit_url(c.item))
+      add_need(view, c.short, "4")
+
+      view =
+        reconnect_rows(conn, edit_url(c.item), rows_page(view), &type_quantity(&1, c.short, "6"))
+
+      assert saved_needs(c.item) == [], "a reconnect writes nothing"
+      save(view)
+      assert saved_needs(c.item) == [{c.short.uuid, 6}]
+    end
+
+    test "the last row removed", %{conn: conn} = c do
+      put_needs!(c.item, [{c.short, 1}])
+      view = open(conn, edit_url(c.item))
+      render_click(view, "dependency_remove", %{"key" => c.short.uuid})
+
+      view = reconnect_rows(conn, edit_url(c.item), rows_page(view))
+      save(view)
+      assert saved_needs(c.item) == []
+    end
+
+    test "the order the rows were dragged into, over two reconnects", %{conn: conn} = c do
+      put_needs!(c.item, [{c.short, 1}, {c.long, 2}])
+      view = open(conn, edit_url(c.item))
+      add_need(view, c.glue, "3")
+      order = [c.glue.uuid, c.long.uuid, c.short.uuid]
+      render_hook(view, "dependency_reorder", %{"ordered_ids" => order})
+
+      view = reconnect_rows(conn, edit_url(c.item), rows_page(view))
+      view = reconnect_rows(conn, edit_url(c.item), rows_page(view))
+      save(view)
+      assert saved_needs(c.item) == [{c.glue.uuid, 3}, {c.long.uuid, 2}, {c.short.uuid, 1}]
+    end
+
+    test "a list changed elsewhere keeps that change beside the ones made here",
+         %{conn: conn} = c do
+      put_needs!(c.item, [{c.short, 1}, {c.long, 2}])
+      view = open(conn, edit_url(c.item))
+      render_click(view, "dependency_remove", %{"key" => c.long.uuid})
+      dropped = rows_page(view)
+      put_needs!(c.item, [{c.short, 9}, {c.long, 2}, {c.glue, 5}])
+
+      view = reconnect_rows(conn, edit_url(c.item), dropped)
+
+      assert render(view) =~ @elsewhere
+      save(view)
+      assert saved_needs(c.item) == [{c.short.uuid, 9}, {c.glue.uuid, 5}]
+    end
+
+    test "a list nobody touched here is read fresh, and nothing is said", %{conn: conn} = c do
+      put_needs!(c.item, [{c.short, 1}])
+      dropped = conn |> open(edit_url(c.item)) |> rows_page()
+      put_needs!(c.item, [{c.short, 9}])
+
+      view = reconnect_rows(conn, edit_url(c.item), dropped)
+
+      refute render(view) =~ @elsewhere
+      save(view)
+      assert saved_needs(c.item) == [{c.short.uuid, 9}]
+    end
+
+    test "a target trashed meanwhile is left out, and says so", %{conn: conn} = c do
+      view = open(conn, edit_url(c.item))
+      add_need(view, c.short, "4")
+      dropped = rows_page(view)
+      {:ok, _} = Catalogue.trash_item(c.short)
+
+      view = reconnect_rows(conn, edit_url(c.item), dropped)
+
+      assert render(view) =~ @dependencies_gone
+      save(view)
+      assert saved_needs(c.item) == []
+    end
+
+    test "what both forms have to say is said together", %{conn: conn} = c do
+      view = open(conn, edit_url(c.item))
+      add_need(view, c.short, "4")
+      add_supplier(view, c.acme)
+      {rows, item_page} = {rows_page(view), page(view)}
+      {:ok, _} = Catalogue.trash_item(c.short)
+      {:ok, _} = Catalogue.delete_supplier(c.acme)
+
+      view = reconnect_rows(conn, edit_url(c.item), rows)
+      html = render_hook(view, "recover_item", item_page)
+
+      assert html =~ @dependencies_gone
+      assert html =~ @suppliers_gone
+    end
+
+    test "the item itself, and junk, are not taken", %{conn: conn} = c do
+      view = open(conn, edit_url(c.item))
+      row = %{"key" => c.item.uuid, "kind" => "item", "quantity" => "1", "note" => ""}
+
+      for draft <- [
+            JSON.encode!([Map.put(row, "uuid", c.item.uuid)]),
+            JSON.encode!([Map.put(row, "uuid", "no-uuid"), %{"kind" => "shell"}, 7]),
+            JSON.encode!([%{row | "kind" => %{"a" => 1}} |> Map.put("uuid", c.short.uuid)]),
+            "{",
+            %{"a" => "b"}
+          ] do
+        render_hook(view, "recover_dependencies", %{
+          "recover" => %{"base" => "[]", "draft" => draft},
+          "dependencies" => "junk"
+        })
+      end
+
+      save(view)
+      assert saved_needs(c.item) == []
+    end
+
+    test "a page from before the rows carried their state", %{conn: conn} = c do
+      put_needs!(c.item, [{c.short, 1}])
+      dropped = conn |> open(edit_url(c.item)) |> rows_page() |> Map.delete("recover")
+
+      view = reconnect_rows(conn, edit_url(c.item), dropped, &type_quantity(&1, c.short, "8"))
+      save(view)
+      assert saved_needs(c.item) == [{c.short.uuid, 8}]
+    end
+  end
+
+  # ── Attribute sets ───────────────────────────────────────────────────
+
+  if Code.ensure_loaded?(PhoenixKitEntities.Managed) do
+    describe "attribute sets" do
+      setup :standard
+
+      setup c do
+        AttributeSets.register_deletion_guard()
+        PhoenixKit.Settings.update_setting("entities_enabled", "true")
+        on_exit(fn -> PhoenixKit.Settings.update_setting("entities_enabled", "false") end)
+
+        sets =
+          for name <- ~w(colors trims), into: %{} do
+            {:ok, set} = Catalogue.create_attribute_set(%{name: name})
+
+            values =
+              for label <- ~w(Red Blue) do
+                {:ok, value} = Catalogue.create_attribute_set_value(set, %{label: label})
+                value
+              end
+
+            {String.to_atom(name), {set, values}}
+          end
+
+        {:ok, _} = Catalogue.attach_attribute_set(c.item.uuid, elem(sets.colors, 0).uuid)
+        sets
+      end
+
+      defp saved_sets(item) do
+        for attachment <- Catalogue.list_attribute_set_attachments(item.uuid),
+            do: {attachment.set_uuid, attachment.data["selected_value_slugs"] || []}
+      end
+
+      defp tick_value(view, set, value) do
+        render_click(view, "toggle_value_selection", %{"set" => set.uuid, "key" => value.slug})
+      end
+
+      test "one added, ticked and dragged first", %{conn: conn} = c do
+        {{colors, _}, {trims, [red, _]}} = {c.colors, c.trims}
+        view = open(conn, edit_url(c.item))
+        render_change(view, "attach_set", %{"attach_set_uuid" => trims.uuid})
+        tick_value(view, trims, red)
+        render_hook(view, "reorder_staged_sets", %{"ordered_ids" => [trims.uuid, colors.uuid]})
+
+        view = reconnect(conn, edit_url(c.item), page(view))
+
+        assert saved_sets(c.item) == [{colors.uuid, []}], "a reconnect writes nothing"
+        assert has_element?(view, "#staged-set-rows")
+        save(view)
+        assert saved_sets(c.item) == [{trims.uuid, [red.slug]}, {colors.uuid, []}]
+      end
+
+      test "the only one removed", %{conn: conn} = c do
+        {colors, _} = c.colors
+        view = open(conn, edit_url(c.item))
+        render_click(view, "detach_set", %{"uuid" => colors.uuid})
+
+        view = reconnect(conn, edit_url(c.item), page(view))
+        save(view)
+        assert saved_sets(c.item) == []
+      end
+
+      test "ticks made here stay beside a set added elsewhere", %{conn: conn} = c do
+        {{colors, [_, blue]}, {trims, _}} = {c.colors, c.trims}
+        view = open(conn, edit_url(c.item))
+        tick_value(view, colors, blue)
+        dropped = page(view)
+        {:ok, _} = Catalogue.attach_attribute_set(c.item.uuid, trims.uuid)
+
+        view = reconnect(conn, edit_url(c.item), dropped)
+
+        assert render(view) =~ @elsewhere
+        save(view)
+        assert saved_sets(c.item) == [{colors.uuid, [blue.slug]}, {trims.uuid, []}]
+      end
+
+      test "one archived meanwhile is left out, and says so", %{conn: conn} = c do
+        {{colors, _}, {trims, _}} = {c.colors, c.trims}
+        view = open(conn, edit_url(c.item))
+        render_change(view, "attach_set", %{"attach_set_uuid" => trims.uuid})
+        dropped = page(view)
+        {:ok, _} = Catalogue.archive_attribute_set(trims)
+
+        view = reconnect(conn, edit_url(c.item), dropped)
+
+        assert render(view) =~ @sets_gone
+        save(view)
+        assert saved_sets(c.item) == [{colors.uuid, []}]
+      end
+
+      test "a forged value is not ticked", %{conn: conn} = c do
+        {colors, _} = c.colors
+        view = open(conn, edit_url(c.item))
+
+        view =
+          reconnect(conn, edit_url(c.item), page(view), fn params ->
+            forged = %{"sets" => [colors.uuid], "ticked" => %{colors.uuid => ["forged"]}}
+            put_in(params, ["recover", "staged"], JSON.encode!(forged))
+          end)
+
+        assert render(view) =~ @sets_gone
+        save(view)
+        assert saved_sets(c.item) == [{colors.uuid, []}]
+      end
+    end
+  end
+
   # ── The payload itself ───────────────────────────────────────────────
 
   describe "the payload" do
@@ -747,6 +1115,11 @@ defmodule PhoenixKitCatalogue.Web.ItemFormRecoveryTest do
             %{"base" => "{", "draft" => "[]"},
             %{"base" => ~s({"rules":{},"suppliers":{}}), "draft" => ~s({"adds":{},"values":[1]})},
             %{"base" => ~s({"rules":{},"suppliers":{}}), "location" => %{"a" => "b"}},
+            %{
+              "base" => ~s({"rules":{},"suppliers":{},"staged":{"sets":[],"meta":[]}}),
+              "staged" => ~s({"sets":[1,{}],"ticked":{"x":{"a":1}},"meta":[[],"color"]})
+            },
+            %{"base" => ~s({"rules":{},"suppliers":{},"staged":[]}), "staged" => "[1"},
             "junk"
           ] do
         render_hook(view, "recover_item", %{"recover" => recover, "rule_order" => "junk"})

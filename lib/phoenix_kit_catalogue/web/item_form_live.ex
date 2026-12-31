@@ -366,6 +366,8 @@ defmodule PhoenixKitCatalogue.Web.ItemFormLive do
     |> assign_ai_translation("catalogue_item", if(action == :edit, do: item, else: nil))
     # Fields a recovery drew anew, by the mark in their id.
     |> assign(:redrawn, %{})
+    # What the recoveries have to say: two forms recover, one flash shows.
+    |> assign(:recovery_messages, [])
     |> assign_recovery_base()
   end
 
@@ -755,6 +757,33 @@ defmodule PhoenixKitCatalogue.Web.ItemFormLive do
   end
 
   def handle_event("dependency_change", _params, socket), do: {:noreply, socket}
+
+  # The rows form's `phx-auto-recover`: what LiveView sends after a
+  # reconnect. See `DependencyDraft.restore/6`.
+  def handle_event("recover_dependencies", %{"recover" => %{"base" => base}} = params, socket)
+      when is_binary(base) do
+    {draft, notes} =
+      DependencyDraft.restore(
+        socket.assigns.dependency_draft,
+        decode_json(base),
+        decode_json(params["recover"]["draft"]),
+        params["dependencies"],
+        &addable_dependency(socket, &1, &2),
+        name_of: dependency_name_fun(socket.assigns[:current_locale])
+      )
+
+    {:noreply,
+     socket
+     |> assign(:dependency_draft, draft)
+     |> put_recovery_flash(%{
+       dropped: if(notes.lost?, do: [:dependencies], else: []),
+       changed_elsewhere?: notes.elsewhere?
+     })}
+  end
+
+  # A page rendered before the rows carried any of this.
+  def handle_event("recover_dependencies", params, socket),
+    do: handle_event("dependency_change", params, socket)
 
   def handle_event("dependency_remove", %{"key" => key}, socket) when is_binary(key) do
     {:noreply, update(socket, :dependency_draft, &DependencyDraft.remove(&1, key))}
@@ -1601,6 +1630,15 @@ defmodule PhoenixKitCatalogue.Web.ItemFormLive do
 
   defp dependency_target_from_place(_id), do: nil
 
+  # The gate of the pop-up's Add, for a row staged before a reconnect.
+  defp addable_dependency(socket, kind, uuid) do
+    case dependency_target_from_place("#{kind}:#{uuid}") do
+      {:item, %{uuid: own}} when own == socket.assigns.item.uuid -> nil
+      {^kind, record} -> record
+      nil -> nil
+    end
+  end
+
   # Checked before anything is written, like the supplier values: a row
   # that would not save blocks the whole save and opens its tab.
   defp validate_dependencies(socket) do
@@ -1653,17 +1691,26 @@ defmodule PhoenixKitCatalogue.Web.ItemFormLive do
   defp reload_dependencies(socket, item),
     do: assign_dependencies(socket, Catalogue.list_item_dependencies(item))
 
-  # The rows as read — kept as the base a Save compares against — and the
-  # draft the tab edits.
+  # The rows as read (the base) and the draft the tab edits.
   defp assign_dependencies(socket, rows) do
+    socket
+    |> assign_dependency_base(rows)
+    |> assign(
+      :dependency_draft,
+      DependencyDraft.new(
+        rows,
+        dependency_name_fun(socket.assigns[:current_locale]),
+        Map.new(Catalogue.internal_category_uuids(), &{&1, true})
+      )
+    )
+  end
+
+  # The rows as read, for a Save to compare against, and the same list as
+  # the page carries it through a reconnect.
+  defp assign_dependency_base(socket, rows) do
     assign(socket,
       dependency_base: rows,
-      dependency_draft:
-        DependencyDraft.new(
-          rows,
-          dependency_name_fun(socket.assigns[:current_locale]),
-          Map.new(Catalogue.internal_category_uuids(), &{&1, true})
-        )
+      dependency_recovery_base: rows |> DependencyDraft.new() |> DependencyDraft.snapshot()
     )
   end
 
@@ -2091,6 +2138,12 @@ defmodule PhoenixKitCatalogue.Web.ItemFormLive do
 
     socket
     |> assign(result.assigns)
+    |> then(
+      &if(Keyword.has_key?(result.assigns, :staged_set_uuids),
+        do: assign_set_previews(&1),
+        else: &1
+      )
+    )
     |> assign(:recovery_base, result.base)
     |> update(
       :redrawn,
@@ -2107,8 +2160,16 @@ defmodule PhoenixKitCatalogue.Web.ItemFormLive do
         if(elsewhere?, do: [recovery_elsewhere_message()], else: [])
 
     case messages do
-      [] -> socket
-      messages -> put_flash(socket, :error, Enum.join(messages, " "))
+      [] ->
+        socket
+
+      messages ->
+        # The dependency rows recover before the item form does.
+        all = Enum.uniq(socket.assigns.recovery_messages ++ messages)
+
+        socket
+        |> assign(:recovery_messages, all)
+        |> put_flash(:error, Enum.join(all, " "))
     end
   end
 
@@ -2126,6 +2187,20 @@ defmodule PhoenixKitCatalogue.Web.ItemFormLive do
     )
   end
 
+  defp recovery_dropped_message(:sets) do
+    Gettext.gettext(
+      PhoenixKitCatalogue.Gettext,
+      "Attribute sets or values that are no longer available were not restored."
+    )
+  end
+
+  defp recovery_dropped_message(:dependencies) do
+    Gettext.gettext(
+      PhoenixKitCatalogue.Gettext,
+      "Dependencies that are no longer available were not restored."
+    )
+  end
+
   defp recovery_dropped_message(:location) do
     Gettext.gettext(
       PhoenixKitCatalogue.Gettext,
@@ -2139,6 +2214,15 @@ defmodule PhoenixKitCatalogue.Web.ItemFormLive do
       "This item was changed elsewhere while the connection was down. Your unsaved changes are shown; check them before saving."
     )
   end
+
+  defp decode_json(json) when is_binary(json) do
+    case JSON.decode(json) do
+      {:ok, value} -> value
+      {:error, _reason} -> nil
+    end
+  end
+
+  defp decode_json(_json), do: nil
 
   defp id_mark(redrawn, field) do
     case redrawn do
@@ -2716,7 +2800,7 @@ defmodule PhoenixKitCatalogue.Web.ItemFormLive do
          socket
          |> assign(:item, item)
          |> assign_changeset(Catalogue.change_item(item, params))
-         |> assign(:dependency_base, Catalogue.list_item_dependencies(item))
+         |> assign_dependency_base(Catalogue.list_item_dependencies(item))
          |> assign(:current_tab, :dependencies)
          |> put_flash(:error, Errors.message(:dependencies_changed))}
 
@@ -3889,6 +3973,7 @@ defmodule PhoenixKitCatalogue.Web.ItemFormLive do
            the pickers bring their own inputs. Staged; Save writes them. --%>
       <.dependencies_panel
         draft={@dependency_draft}
+        base={@dependency_recovery_base}
         picker={@dependency_picker}
         class={@current_tab != :dependencies && "hidden"}
       />
@@ -3917,6 +4002,11 @@ defmodule PhoenixKitCatalogue.Web.ItemFormLive do
           }
         />
         <input type="hidden" name="recover[location]" value={@location_target} />
+        <input
+          type="hidden"
+          name="recover[staged]"
+          value={JSON.encode!(ItemFormRecovery.staged(assigns))}
+        />
         <div class={"card bg-base-100 shadow-lg #{if @current_tab != :details, do: "hidden"}"}>
           <%!-- Bundled tabs + AI row (phoenix_kit_ai's canonical placement). --%>
           <.ai_multilang_tabs

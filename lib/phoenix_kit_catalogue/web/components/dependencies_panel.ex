@@ -13,8 +13,9 @@ defmodule PhoenixKitCatalogue.Web.Components.DependenciesPanel do
   here writes — the item's Save does (`ItemFormLive`). The host
   LiveView handles `dependency_open_picker`, `dependency_close_picker`,
   `dependency_picker_change`, `dependency_picker_confirm`,
-  `dependency_change`, `dependency_remove` and `dependency_reorder`, plus
-  the tree's `{TreePicker, "dependency-place-picker", id}`.
+  `dependency_change`, `dependency_remove`, `dependency_reorder` and
+  `recover_dependencies` (the rows form's `phx-auto-recover`), plus the
+  tree's `{TreePicker, "dependency-place-picker", id}`.
 
   Internal categories are offered here like any other: this is an admin
   page, and back-office stock is exactly what a dependency points at.
@@ -37,6 +38,12 @@ defmodule PhoenixKitCatalogue.Web.Components.DependenciesPanel do
   alias PhoenixKitWeb.Components.TreePicker
 
   attr(:draft, DependencyDraft, required: true)
+
+  attr(:base, :list,
+    required: true,
+    doc:
+      "The list as loaded (`DependencyDraft.snapshot/1`), carried in the rows form so a reconnect can tell what was changed here."
+  )
 
   attr(:picker, :map,
     default: nil,
@@ -64,16 +71,26 @@ defmodule PhoenixKitCatalogue.Web.Components.DependenciesPanel do
           {Gettext.gettext(PhoenixKitCatalogue.Gettext, "No dependencies yet.")}
         </p>
 
+        <%!-- There with no rows too: LiveView recovers a form only into one
+             of the same id, and the first row added or the last one removed
+             must survive a reconnect as well. --%>
         <form
-          :if={@draft.rows != []}
           id="dependency-rows-form"
           phx-change="dependency_change"
           phx-submit="dependency_change"
-          class="flex flex-col divide-y divide-base-200"
+          phx-auto-recover="recover_dependencies"
+          class={if @draft.rows == [], do: "hidden", else: "flex flex-col divide-y divide-base-200"}
         >
+          <input type="hidden" name="recover[base]" value={JSON.encode!(@base)} />
+          <input
+            type="hidden"
+            name="recover[draft]"
+            value={JSON.encode!(DependencyDraft.snapshot(@draft))}
+          />
           <%!-- The column names once, above the rows, so each row's name
                lines up with its own fields. Hidden where the row wraps. --%>
           <div
+            :if={@draft.rows != []}
             aria-hidden="true"
             class="hidden md:flex items-center gap-3 pb-1 text-sm font-medium text-base-content/70"
           >
@@ -86,6 +103,7 @@ defmodule PhoenixKitCatalogue.Web.Components.DependenciesPanel do
           </div>
 
           <.draggable_list
+            :if={@draft.rows != []}
             id="dependency-rows"
             items={@draft.rows}
             item_id={& &1.key}

@@ -177,6 +177,132 @@ defmodule PhoenixKitCatalogue.Web.DependencyDraft do
     if exists?.(row.kind, row.uuid), do: row, else: %{row | error: "gone"}
   end
 
+  @doc """
+  The rows as the page carries them for a reconnect (`restore/6`): the
+  target, and what was typed.
+  """
+  @spec snapshot(t()) :: [map()]
+  def snapshot(%__MODULE__{rows: rows}) do
+    Enum.map(rows, fn row ->
+      %{
+        "key" => row.key,
+        "kind" => row.kind,
+        "uuid" => row.uuid,
+        "quantity" => row.quantity,
+        "note" => row.note
+      }
+    end)
+  end
+
+  @doc """
+  After a reconnect: makes the changes of the old page again on `draft`,
+  read afresh from the database.
+
+  `base` is what that page was loaded with and `staged` what it held, both
+  as `snapshot/1` gives them; `typed` is what its fields say, which may be
+  newer. Only what differs from the base goes back, so a row nobody touched
+  here keeps what was saved elsewhere meanwhile. `find.(kind, uuid)` reads
+  an added row's target again and answers `nil` when it cannot be added.
+
+  Returns the draft and what to tell the person: `:lost?` when a change had
+  nowhere to go, `:elsewhere?` when the list was changed elsewhere too.
+  Everything but `draft` and `find` comes from the browser.
+  """
+  @spec restore(t(), term(), term(), term(), (kind(), String.t() -> struct() | nil), keyword()) ::
+          {t(), %{lost?: boolean(), elsewhere?: boolean()}}
+  def restore(%__MODULE__{} = draft, base, staged, typed, find, opts \\ []) do
+    name_of = Keyword.get(opts, :name_of, &default_name/1)
+    fresh = snapshot(draft)
+    base = sent_rows(base)
+    page = staged |> sent_rows() |> Enum.map(&with_typed(&1, typed))
+
+    if page == base do
+      {draft, %{lost?: false, elsewhere?: false}}
+    else
+      started = Map.new(base, &{&1["key"], &1})
+      {kept, added} = Enum.split_with(page, &Map.has_key?(started, &1["key"]))
+      page_keys = Enum.map(page, & &1["key"])
+      base_keys = Enum.map(base, & &1["key"])
+
+      changes = for row <- kept, do: {row["key"], changed(row, started[row["key"]])}
+      changes = for {key, change} <- changes, change != %{}, into: %{}, do: {key, change}
+
+      draft = Enum.reduce(base_keys -- page_keys, draft, &remove(&2, &1))
+      {draft, refused} = Enum.reduce(added, {draft, []}, &add_again(&1, &2, find, name_of))
+      draft = put_values(draft, changes)
+
+      moved? =
+        page_keys != Enum.filter(base_keys, &(&1 in page_keys)) ++ Enum.map(added, & &1["key"])
+
+      draft = if moved?, do: reorder(draft, page_keys), else: draft
+      held = MapSet.new(draft.rows, & &1.key)
+
+      {draft,
+       %{
+         lost?: refused != [] or Enum.any?(Map.keys(changes), &(not MapSet.member?(held, &1))),
+         elsewhere?: sent_rows(fresh) != base
+       }}
+    end
+  end
+
+  # A target someone else added meanwhile has its row: what was typed for
+  # the staged one goes on it.
+  defp add_again(%{"key" => key} = row, {draft, refused}, find, name_of) do
+    if Enum.any?(draft.rows, &(&1.key == key)) do
+      {put_values(draft, %{key => row}), refused}
+    else
+      case find.(row["kind"], row["uuid"]) do
+        nil ->
+          {draft, [key | refused]}
+
+        record ->
+          opts = [quantity: row["quantity"], note: row["note"]]
+          {add(draft, row["kind"], record, name_of, opts), refused}
+      end
+    end
+  end
+
+  defp changed(row, before) do
+    for field <- ["quantity", "note"], row[field] != before[field], into: %{} do
+      {field, row[field]}
+    end
+  end
+
+  defp with_typed(row, %{} = typed) do
+    case Map.get(typed, row["key"]) do
+      %{} = values ->
+        %{
+          row
+          | "quantity" => typed_text(values, "quantity", row["quantity"]),
+            "note" => typed_text(values, "note", row["note"])
+        }
+
+      _ ->
+        row
+    end
+  end
+
+  defp with_typed(row, _typed), do: row
+
+  @kinds %{"catalogue" => :catalogue, "category" => :category, "item" => :item}
+
+  # The browser's rows, kept only when whole; a snapshot of our own passes
+  # through the same reading, so the two compare.
+  defp sent_rows(rows) when is_list(rows) do
+    for %{"key" => key, "kind" => kind, "uuid" => uuid, "quantity" => quantity, "note" => note} <-
+          rows,
+        kind = @kinds[to_string_or_nil(kind)],
+        Enum.all?([key, uuid, quantity, note], &is_binary/1) do
+      %{"key" => key, "kind" => kind, "uuid" => uuid, "quantity" => quantity, "note" => note}
+    end
+    |> Enum.uniq_by(& &1["key"])
+  end
+
+  defp sent_rows(_rows), do: []
+
+  defp to_string_or_nil(kind) when is_atom(kind) or is_binary(kind), do: to_string(kind)
+  defp to_string_or_nil(_kind), do: nil
+
   @doc "The rows as `Catalogue.put_item_dependencies/3` specs, in order."
   @spec to_specs(t()) :: [map()]
   def to_specs(%__MODULE__{rows: rows}) do

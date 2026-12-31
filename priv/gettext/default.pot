@@ -3014,12 +3014,6 @@ msgstr ""
 msgid "Quantity"
 msgstr ""
 
-#: lib/phoenix_kit_catalogue/web/components/catalogue_browse.ex:315
-#: lib/phoenix_kit_catalogue/web/components/item_selector_modal.ex:2717
-#, elixir-autogen
-msgid "Load more"
-msgstr ""
-
 #: lib/phoenix_kit_catalogue/web/components/item_selector_modal.ex:2204
 #, elixir-autogen
 msgid "Select items"
@@ -4149,6 +4143,12 @@ msgid "Rules for catalogues that are no longer available were not restored."
 msgstr ""
 
 msgid "Changes for suppliers that are no longer available were not restored."
+msgstr ""
+
+msgid "Attribute sets or values that are no longer available were not restored."
+msgstr ""
+
+msgid "Dependencies that are no longer available were not restored."
 msgstr ""
 
 msgid "This item was changed elsewhere while the connection was down. Your unsaved changes are shown; check them before saving."

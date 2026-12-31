@@ -1,17 +1,23 @@
 defmodule PhoenixKitCatalogue.Web.ItemFormRecovery do
   @moduledoc """
   What the item form keeps only in the LiveView's memory (smart rules, the
-  staged supplier changes, the staged move), carried in the form itself so
-  a reconnect gives it back.
+  staged supplier changes, the staged move, the attribute sets with their
+  ticked values, and which metadata fields are on the item), carried in the
+  form itself so a reconnect gives it back.
 
   A reconnect mounts a new process from the database, and LiveView sends
   the fields the old page still shows to the form's `phx-auto-recover`
   event. The visible controls carry what was typed or ticked while the
-  connection was down; three hidden fields carry the rest:
+  connection was down; four hidden fields carry the rest:
 
     * `recover[base]` — what the person started from (`base/1`);
     * `recover[draft]` — the staged supplier changes (`draft/2`);
-    * `recover[location]` — the staged place.
+    * `recover[location]` — the staged place;
+    * `recover[staged]` — the attribute sets, their ticked values and the
+      metadata fields (`staged/1`).
+
+  The Dependencies rows are a form of their own and carry themselves
+  (`DependencyDraft.restore/6`).
 
   `restore/2` puts back only what differs from the base, so anything the
   person did not touch is read fresh from the database. Where they did
@@ -24,6 +30,7 @@ defmodule PhoenixKitCatalogue.Web.ItemFormRecovery do
 
   alias PhoenixKit.Utils.Number
   alias PhoenixKitCatalogue.Catalogue
+  alias PhoenixKitCatalogue.Metadata
   alias PhoenixKitCatalogue.Schemas.CatalogueRule
   alias PhoenixKitCatalogue.Web.ItemLocation
   alias PhoenixKitCatalogue.Web.SupplierDraft
@@ -31,7 +38,7 @@ defmodule PhoenixKitCatalogue.Web.ItemFormRecovery do
   @value_keys ~w(unit_cost currency supplier_sku lead_time_days min_order_qty cost_unit pack_size)
   @number_keys ~w(unit_cost lead_time_days min_order_qty pack_size value)
 
-  @type dropped :: :rules | :suppliers | :location
+  @type dropped :: :rules | :suppliers | :location | :sets
   @type result :: %{
           assigns: keyword(),
           base: map(),
@@ -55,7 +62,25 @@ defmodule PhoenixKitCatalogue.Web.ItemFormRecovery do
       },
       "suppliers" => Map.new(assigns.supplier_infos, &{&1.supplier_uuid, saved_row(&1)}),
       "primary" => saved_primary(assigns.supplier_infos),
-      "location" => assigns.location_current
+      "location" => assigns.location_current,
+      "staged" => %{staged(assigns) | "meta" => stored_meta(assigns.meta_state)}
+    }
+  end
+
+  # A save keeps no blank field, though the form still shows it.
+  defp stored_meta(%{attached: attached, values: values}),
+    do: Enum.reject(attached, &(text(values[&1]) == ""))
+
+  @doc """
+  The attribute sets in their order, the values ticked in each, and the
+  metadata fields the form shows.
+  """
+  @spec staged(map()) :: map()
+  def staged(assigns) do
+    %{
+      "sets" => assigns.staged_set_uuids,
+      "ticked" => ticked(assigns.staged_selections),
+      "meta" => assigns.meta_state.attached
     }
   end
 
@@ -114,6 +139,8 @@ defmodule PhoenixKitCatalogue.Web.ItemFormRecovery do
           |> restore_rules(assigns, params, loaded, fresh)
           |> restore_suppliers(assigns, params, loaded, fresh)
           |> restore_location(assigns, recover["location"], loaded, fresh)
+          |> restore_sets(assigns, map(decode(recover["staged"])), map(loaded["staged"]))
+          |> restore_meta(assigns, params, map(loaded["staged"]))
 
         {:ok, %{result | redraw: redrawn(Map.merge(assigns, Map.new(result.assigns)), params)}}
 
@@ -220,7 +247,8 @@ defmodule PhoenixKitCatalogue.Web.ItemFormRecovery do
           do: "rule_value:" <> uuid
 
     units =
-      for {uuid, unit} <- map(params["rule_unit"]),
+      for uuid <- strings(params["rule_order"]),
+          unit = map(params["rule_unit"])[uuid],
           unit != get_in(assigns.working_rules, [uuid, :unit]),
           do: "rule_unit:" <> uuid
 
@@ -443,6 +471,105 @@ defmodule PhoenixKitCatalogue.Web.ItemFormRecovery do
   end
 
   defp restore_location(result, _assigns, _target, _loaded, _fresh), do: result
+
+  # ── Attribute sets ───────────────────────────────────────────────────
+
+  # The person's own changes (sets added, removed or dragged, values ticked)
+  # made again on the sets the item has now.
+  defp restore_sets(
+         result,
+         %{sets_enabled: true} = assigns,
+         %{"sets" => page} = staged,
+         %{"sets" => was} = loaded
+       )
+       when is_list(page) and is_list(was) do
+    {page, was} = {strings(page), strings(was)}
+    {page_ticked, was_ticked} = {map(staged["ticked"]), map(loaded["ticked"])}
+    reticked = Enum.filter(page, &(keys(page_ticked, &1) != keys(was_ticked, &1)))
+
+    if page == was and reticked == [] do
+      result
+    else
+      now = assigns.staged_set_uuids
+      attachable = MapSet.new(assigns.available_sets, & &1.uuid)
+
+      added = Enum.filter(page -- was, &(&1 in now or MapSet.member?(attachable, &1)))
+      sets = Enum.uniq((now -- (was -- page)) ++ added)
+      sets = if dragged?(page, was), do: in_common(page, sets) ++ (sets -- page), else: sets
+
+      ticks =
+        for uuid <- reticked, uuid in sets, into: %{} do
+          {uuid, pickable(assigns, uuid, keys(page_ticked, uuid))}
+        end
+
+      selections =
+        assigns.staged_selections
+        |> Map.take(sets)
+        |> Map.merge(Map.new(ticks, fn {uuid, keys} -> {uuid, MapSet.new(keys)} end))
+
+      lost? = Enum.any?(ticks, fn {uuid, keys} -> keys != keys(page_ticked, uuid) end)
+      gone? = Enum.any?((page -- was) ++ reticked, &(&1 not in sets))
+      current = staged(assigns)
+
+      elsewhere? =
+        now != was or Enum.any?(now, &(keys(current["ticked"], &1) != keys(was_ticked, &1)))
+
+      result
+      |> put_assigns(staged_set_uuids: sets, staged_selections: selections)
+      |> drop_note(:sets, gone? or lost?)
+      |> elsewhere(elsewhere?)
+    end
+  end
+
+  defp restore_sets(result, _assigns, _staged, _loaded), do: result
+
+  # Moved by hand, not only by what was added or taken out.
+  defp dragged?(page, was), do: page != in_common(was, page) ++ (page -- was)
+
+  # The gate of `toggle_value_selection`: a new tick needs a value the set
+  # offers; one the item already has may be hidden by now.
+  defp pickable(assigns, set_uuid, wanted) do
+    held = Map.get(assigns.staged_selections, set_uuid, MapSet.new())
+    set = assigns.set_previews[set_uuid] || Catalogue.resolve_attribute_set(set_uuid)
+    offered = if set, do: Enum.map(set.values, & &1.key), else: []
+
+    Enum.filter(wanted, &(&1 in offered or &1 in held))
+  end
+
+  defp ticked(selections),
+    do: Map.new(selections, fn {uuid, keys} -> {uuid, keys |> Enum.to_list() |> Enum.sort()} end)
+
+  defp keys(ticked, uuid), do: ticked[uuid] |> strings() |> Enum.sort()
+
+  # ── Metadata fields ──────────────────────────────────────────────────
+
+  # Which fields the item has. The page's inputs say it, one per field, and
+  # hold what was typed; `Metadata.absorb_params/2` alone would skip a field
+  # the item does not have in the database yet.
+  defp restore_meta(result, assigns, params, %{"meta" => was}) when is_list(was) do
+    was = strings(was)
+    page = params["recover"]["staged"] |> decode() |> map() |> Map.get("meta")
+
+    if is_list(page) and Enum.sort(strings(page)) != Enum.sort(was) do
+      page = strings(page)
+      state = assigns.meta_state
+      removed = was -- page
+      added = Enum.filter((page -- was) -- state.attached, &Metadata.definition(:item, &1))
+
+      state = %{
+        attached: (state.attached -- removed) ++ added,
+        values: added |> Map.new(&{&1, ""}) |> Map.merge(Map.drop(state.values, removed))
+      }
+
+      result
+      |> put_assigns(meta_state: Metadata.absorb_params(state, params))
+      |> elsewhere(Enum.sort(assigns.meta_state.attached) != Enum.sort(was))
+    else
+      result
+    end
+  end
+
+  defp restore_meta(result, _assigns, _params, _loaded), do: result
 
   # ── Plumbing ─────────────────────────────────────────────────────────
 
