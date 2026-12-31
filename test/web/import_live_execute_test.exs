@@ -382,9 +382,9 @@ defmodule PhoenixKitCatalogue.Web.ImportLiveExecuteTest do
       assigns = :sys.get_state(view.pid).socket.assigns
       assert assigns.import_total == 1
 
-      {pid, _ref} = assigns.import_task
-      ref = Process.monitor(pid)
-      assert_receive {:DOWN, ^ref, :process, ^pid, _}, 5_000
+      # One row can be imported before the state above is read, so wait for
+      # the step, not for a task that may already be gone.
+      assert_eventually(fn -> :sys.get_state(view.pid).socket.assigns.step == :done end, 250)
 
       goods_transport =
         services.uuid
