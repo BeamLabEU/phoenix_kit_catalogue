@@ -2042,8 +2042,7 @@ defmodule PhoenixKitCatalogue.Web.ItemFormLive do
   defp supplier_draft_from(info) do
     %{
       "supplier_sku" => info.supplier_sku,
-      "unit_cost" =>
-        info.unit_cost && Decimal.to_string(Decimal.normalize(info.unit_cost), :normal),
+      "unit_cost" => info.unit_cost && Number.format_decimal(info.unit_cost),
       "currency" => info.currency,
       "lead_time_days" => info.lead_time_days && Integer.to_string(info.lead_time_days),
       "min_order_qty" => info.min_order_qty && Decimal.to_string(info.min_order_qty, :normal),
@@ -3549,7 +3548,7 @@ defmodule PhoenixKitCatalogue.Web.ItemFormLive do
 
   # Every digit, no trailing zeros, never an exponent.
   defp plain_decimal(%Decimal{} = value),
-    do: value |> Decimal.normalize() |> Decimal.to_string(:normal)
+    do: Number.format_decimal(value)
 
   # The row dialog's fields — price, the optional terms, the admin-defined
   # extras. Every control names its form through `form=`, so the dialog's

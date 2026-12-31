@@ -46,6 +46,7 @@ defmodule PhoenixKitCatalogue.Export.UniversalJson do
   """
 
   alias PhoenixKit.Utils.Json
+  alias PhoenixKit.Utils.Number
   alias PhoenixKitCatalogue.Export.Pro100
 
   @doc """
@@ -129,7 +130,7 @@ defmodule PhoenixKitCatalogue.Export.UniversalJson do
 
   # Every digit, no trailing zeros, never an exponent; "" for none.
   defp decimal_text(%Decimal{} = value),
-    do: value |> Decimal.normalize() |> Decimal.to_string(:normal)
+    do: Number.format_decimal(value)
 
   defp decimal_text(_none), do: ""
 
@@ -146,8 +147,7 @@ defmodule PhoenixKitCatalogue.Export.UniversalJson do
             "name" => record.name,
             "sku" => if(type == "item", do: record.sku),
             "catalogue" => catalogue && catalogue.name,
-            "quantity" =>
-              dependency.quantity |> Decimal.normalize() |> Decimal.to_string(:normal),
+            "quantity" => Number.format_decimal(dependency.quantity),
             "note" => dependency.note || ""
           }
         ]

@@ -12,6 +12,8 @@ defmodule PhoenixKitCatalogue.Web.SizeFilter do
   `to_dimensions/1` is the shape `Catalogue.filter_by_dimensions/2` takes.
   """
 
+  alias PhoenixKit.Utils.Number
+
   @keys [{"l", :length_mm}, {"w", :width_mm}, {"t", :thickness_mm}]
   @number ~S"\d{1,7}(?:\.\d{1,3})?"
   @part Regex.compile!("^([lwt]):(#{@number})?-(#{@number})?$")
@@ -116,5 +118,5 @@ defmodule PhoenixKitCatalogue.Web.SizeFilter do
   defp number(_other), do: nil
 
   defp text(nil), do: ""
-  defp text(%Decimal{} = value), do: value |> Decimal.normalize() |> Decimal.to_string(:normal)
+  defp text(%Decimal{} = value), do: Number.format_decimal(value)
 end

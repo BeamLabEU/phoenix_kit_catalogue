@@ -16,6 +16,7 @@ defmodule PhoenixKitCatalogue.Web.PdfDetailLive do
   import PhoenixKitWeb.Components.Core.Icon, only: [icon: 1]
 
   alias PhoenixKitCatalogue.Catalogue
+  alias PhoenixKit.Utils.Format
   alias PhoenixKitCatalogue.Catalogue.PubSub, as: CataloguePubSub
   alias PhoenixKitCatalogue.Paths
   alias PhoenixKitCatalogue.Web.Helpers
@@ -202,7 +203,7 @@ defmodule PhoenixKitCatalogue.Web.PdfDetailLive do
               </span>
             <% end %>
             <%= if @pdf.byte_size do %>
-              <span>{Helpers.format_byte_size(@pdf.byte_size)}</span>
+              <span>{Format.bytes(@pdf.byte_size, unknown: "—")}</span>
             <% end %>
             <%= if Helpers.pdf_extracted_at(@pdf) do %>
               <span>

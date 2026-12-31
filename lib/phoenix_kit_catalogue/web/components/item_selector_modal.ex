@@ -2752,7 +2752,7 @@ defmodule PhoenixKitCatalogue.Web.Components.ItemSelectorModal do
     assigns.qty_max && format_qty(assigns.qty_max)
   end
 
-  defp format_qty(%Decimal{} = qty), do: Decimal.to_string(Decimal.normalize(qty), :normal)
+  defp format_qty(%Decimal{} = qty), do: Number.format_decimal(qty)
 
   # Whether quantities may carry a fraction — the unit suffix reads
   # naturally next to "2.5" and is noise next to a bare count.

@@ -101,6 +101,7 @@ defmodule PhoenixKitCatalogue.Web.Components do
 
   alias Phoenix.LiveView.JS
   alias PhoenixKit.Modules.Storage.URLSigner
+  alias PhoenixKit.Utils.Number
   alias PhoenixKitCatalogue.Attachments
   alias PhoenixKitCatalogue.Catalogue
   alias PhoenixKitCatalogue.Metadata
@@ -1434,7 +1435,7 @@ defmodule PhoenixKitCatalogue.Web.Components do
   @spec size_column_value(map(), String.t()) :: String.t()
   def size_column_value(item, column) when column in @size_columns do
     case Map.get(item, String.to_existing_atom(column)) do
-      %Decimal{} = value -> value |> Decimal.normalize() |> Decimal.to_string(:normal)
+      %Decimal{} = value -> Number.format_decimal(value)
       _none -> "—"
     end
   end
@@ -2650,7 +2651,7 @@ defmodule PhoenixKitCatalogue.Web.Components do
       <input
         type="hidden"
         name={"rule_shown[#{@catalogue.uuid}]"}
-        value={PhoenixKit.Utils.Number.format_decimal(@rule_value)}
+        value={Number.format_decimal(@rule_value)}
       />
       <div
         :if={@draggable}
@@ -2735,7 +2736,7 @@ defmodule PhoenixKitCatalogue.Web.Components do
   # as `5` while `5.1000` still renders as `5.1`. Non-Decimal values
   # (strings mid-edit, numbers) pass through unchanged.
   defp format_decimal_display(%Decimal{} = d),
-    do: d |> Decimal.normalize() |> Decimal.to_string(:normal)
+    do: Number.format_decimal(d)
 
   defp format_decimal_display(v) when is_number(v), do: to_string(v)
   defp format_decimal_display(v) when is_binary(v), do: v

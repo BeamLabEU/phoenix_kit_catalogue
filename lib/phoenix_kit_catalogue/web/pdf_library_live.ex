@@ -28,6 +28,7 @@ defmodule PhoenixKitCatalogue.Web.PdfLibraryLive do
   import PhoenixKitCatalogue.Web.Components,
     only: [view_toggle_instant: 1, view_storage_key: 0, actions_header_cell: 1]
 
+  alias PhoenixKit.Utils.Format
   alias PhoenixKitCatalogue.Catalogue
   alias PhoenixKitCatalogue.Catalogue.ActivityLog
   alias PhoenixKitCatalogue.Catalogue.PubSub, as: CataloguePubSub
@@ -611,7 +612,7 @@ defmodule PhoenixKitCatalogue.Web.PdfLibraryLive do
                 },
                 %{
                   label: Gettext.gettext(PhoenixKitCatalogue.Gettext, "Size"),
-                  value: Helpers.format_byte_size(pdf.byte_size)
+                  value: Format.bytes(pdf.byte_size, unknown: "—")
                 },
                 %{
                   label:
@@ -666,7 +667,7 @@ defmodule PhoenixKitCatalogue.Web.PdfLibraryLive do
                     {Helpers.pdf_extraction_pages(pdf) || "—"}
                   </.table_default_cell>
                   <.table_default_cell class="text-base-content/60 whitespace-nowrap">
-                    {Helpers.format_byte_size(pdf.byte_size)}
+                    {Format.bytes(pdf.byte_size, unknown: "—")}
                   </.table_default_cell>
                   <.table_default_cell class="text-base-content/60 text-xs whitespace-nowrap">
                     {Helpers.format_time_ago(timestamp_for_filter(pdf, @filter))}
