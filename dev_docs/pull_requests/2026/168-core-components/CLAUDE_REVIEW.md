@@ -4,6 +4,9 @@ Reviewer: Claude (Opus 5.6) · Author: @mdon · Reviewed: 2026-12-31
 State at review: **open**, head `dd6282ab`, based on main's tip (`869fb79d`).
 Read against core `main` at `bac482e70`.
 
+> **Update, same day:** core 3.15.0 is out, the floor is raised to it and this
+> PR is merged. See "After core 3.15.0" at the end.
+
 ## Verdict
 
 No bugs found. **Do not merge yet:** `<.drag_handle>` and `load_more`'s
@@ -85,3 +88,34 @@ Run on this PR and #167 merged together onto `869fb79d`, with core from its
 `mix compile --warnings-as-errors` is clean. `mix precommit` was not run on the
 PR itself. Not checked: the pages in a browser, so dragging, the auto-load and
 Esc on the price history are verified by reading the hooks, not by using them.
+
+## After core 3.15.0
+
+Merged at head `a96e5adb`. The two component commits are the ones reviewed above,
+unchanged. New since then: #167 folded in (its review covers it; the conflict in
+`api/common.ex` keeps both sides) and a dependency update. Core's own changes to
+these components and to `ModuleChain` after `bac482e70` were read; none changes
+what is used here.
+
+All findings are closed, on main after the merge:
+
+- the search table says why it orders its columns itself;
+- it is in the row-alignment test;
+- "Load more" is out of `default.pot` and every locale. `README.md` still named
+  the removed `.AutoLoad` hook; it now names `.ColumnToggle`, which was missing.
+
+What 3.15.0 changed for main itself, without this PR:
+
+- the item form snapshot: core's upload markup only. Regenerated, together with
+  the new hidden fields of the #165 follow-up;
+- core writes a file size that rounds to 1000 in the next unit (999,999 bytes is
+  "1.0 MB"). The test that pinned the old text follows;
+- `bcrypt_elixir` 4 is allowed and in the lock, so `comeonin` left it.
+
+One test in `live_surfaces_test.exs` slept a fixed 900 ms and failed on a busy
+machine; it waits for the redirect now.
+
+Gate, core 3.15.0 from Hex, no `_PATH` variable: full suite 2 doctests, 4716
+tests, 0 failures. A last change to `item_form_recovery.ex` came after that run;
+every item form test file was run again on it (0 failures), and `mix precommit`
+is clean on the final tree. Still not opened in a browser.

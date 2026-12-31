@@ -4,6 +4,9 @@ Reviewer: Claude (Opus 5.6) · Author: @mdon · Reviewed: 2026-12-31
 State at review: **open**, head `71c7c4a9`, based on main's tip (`869fb79d`).
 Read against core `main` at `bac482e70`.
 
+> **Update, same day:** closed by the author and folded into #168, which is
+> merged with core 3.15.0 as the floor. See "After core 3.15.0" at the end.
+
 ## Verdict
 
 The change is correct. **Do not merge yet:** `PhoenixKit.Migrations.ModuleChain`
@@ -95,3 +98,14 @@ Main, with the fix: `mix precommit` is clean. The full suite (2 doctests, 4687
 tests) had one failure, a race in `import_live_execute_test.exs`: a one-row
 import could finish before the test read its task. The test now waits for the
 import step instead, and the file passes on repeated runs.
+
+## After core 3.15.0
+
+Core 3.15.0 (2026-12-31) has `ModuleChain`. The fold in #168 keeps both sides of
+the conflict as described above. On main, after the merge:
+
+- the ten version tests run in every default run (tag and exclude removed);
+- the test helper's rescue list names `UnreadableError`;
+- `AGENTS.md` says why the error must not be rescued into a number.
+
+Nothing from this review is open.

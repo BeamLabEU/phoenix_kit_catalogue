@@ -66,6 +66,7 @@ warns about for URL values.
 
 - **NITPICK: `Catalogue.search_items/2` raises on a NUL byte too.** Older than
   this PR. Worth one shared fix for every search, not a second local one.
+  *(Fixed since, in 0.54.0: `Helpers.sanitize_like/1` drops it for all.)*
 - **NITPICK: the sweep is not seeded when the module is enabled at runtime.**
   The boot seed now also needs the module enabled. A waiting tick survives a
   disable (each tick schedules the next before it stops), so only a host with

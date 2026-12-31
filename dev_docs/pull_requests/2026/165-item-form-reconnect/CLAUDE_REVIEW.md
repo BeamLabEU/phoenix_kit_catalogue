@@ -50,7 +50,9 @@ nothing wrong. Reproduced: 8 typed for one item was saved on another.
 target an old list holds twice). Tests: `test/web/dependency_draft_test.exs`,
 `test/web/item_dependencies_form_test.exs`.
 
-### IMPROVEMENT - MEDIUM — three more kinds of staged state are still lost (not fixed)
+### IMPROVEMENT - MEDIUM — three more kinds of staged state are still lost (fixed on main, 2026-12-31)
+
+> Fixed: see "Follow-up" at the end. The text below is the finding as written.
 
 The same silent loss the PR describes, not named in its "Not covered" list:
 
@@ -68,7 +70,7 @@ dependencies sit outside `#item-form`, so their draft would travel in a
 hidden field like the suppliers'). Left to a follow-up: each needs its own
 answer to "changed here and elsewhere", and this PR is complete without them.
 
-### NITPICK — `redrawn/2` collects marks for `_unused_` keys (not fixed)
+### NITPICK — `redrawn/2` collects marks for `_unused_` keys (fixed on main, 2026-12-31)
 
 It walks `params["rule_unit"]` directly, so `rule_unit:_unused_<uuid>` gets a
 mark on a reconnect. No field has that name, so nothing is drawn anew;
@@ -82,3 +84,26 @@ The limits the PR lists itself were read and accepted.
 - `mix precommit` on the merge: passed.
 - Not run in a browser; the focus and blur behaviour rests on the PR's own
   Chromium checks.
+
+## Follow-up (2026-12-31, on main)
+
+- **Attribute sets, their ticked values and the metadata fields** travel in a
+  fourth hidden field, `recover[staged]`, and come back through the gates of
+  the events that stage them.
+- **Dependencies** rows carry themselves: their form has its own base, draft
+  and recovery event (`recover_dependencies`). It now renders with no rows
+  too, or the first row added and the last one removed would still be lost:
+  LiveView recovers a form only into one with the same id.
+- **A bug found on the way:** a reconnect sent every dependency row's old
+  quantity to the new page, so a quantity another admin had changed meanwhile
+  was put back on the next Save, with nothing said. Only a value changed on
+  the page goes back now.
+- Changes made here and elsewhere are merged, not one over the other, and the
+  form says the item was changed elsewhere. What has nowhere to go any more is
+  named. Both forms' messages show in one flash.
+- `redrawn/2` walks `rule_order`, so no mark is made for an `_unused_` key.
+
+Tests: `test/web/item_form_recovery_test.exs` ("metadata fields",
+"dependencies", "attribute sets"). Still not covered, as before: a click made
+while offline (a set ticked, a row removed) never reaches the server.
+Not run in a browser.
