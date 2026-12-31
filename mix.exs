@@ -98,16 +98,17 @@ defmodule PhoenixKitCatalogue.MixProject do
 
   defp deps do
     [
-      # Floor 3.14.1, the ecosystem-wide minimum: every sibling module pins
-      # the same floor, and 3.14.0 itself breaks `mix deps.get` in a host
-      # with credo and no jason line of its own (fixed in 3.14.1), so the
-      # patch floor is .1, not .0. The code itself needs a core
-      # whose orphan-file check (since 3.13.0) honours a module's
+      # Floor 3.15.0: `PhoenixKit.Migrations.ModuleChain`, which reads this
+      # module's migration version, and `<.drag_handle>`,
+      # `<.draggable_list>`'s extra attributes and `<.load_more has_more>`,
+      # which its pages render, all arrived in it. On an older core the
+      # module does not compile. The floor carries what the earlier ones
+      # did: an orphan-file check (since 3.13.0) that honours a module's
       # `file_references/0` for a table outside `public` (a host with a
       # schema prefix), so on an older core it could trash the PDF
       # library's files and the item and catalogue images as orphans; and
       # two stores of the same bytes at once no longer crash the second.
-      # It also carries 3.12.0's admin header `page_heading` (an edit page
+      # It carries 3.12.0's admin header `page_heading` (an edit page
       # shows the record's name in the bar and "Edit <name>" in the browser
       # tab), which the form pages rely on: on an older core the bar ignores
       # it, and the edit pages, which no longer carry a record crumb, would
@@ -123,7 +124,7 @@ defmodule PhoenixKitCatalogue.MixProject do
       # `expected_schema/0` callbacks.
       # Patch-precise floor in the compound form, so the ceiling stays open
       # through every core 3.x (see test/core_pin_conformance_test.exs).
-      pk_dep(:phoenix_kit, ">= 3.14.1 and < 4.0.0"),
+      pk_dep(:phoenix_kit, ">= 3.15.0 and < 4.0.0"),
       # mdex_native (pulled in transitively through phoenix_kit's mdex dep)
       # builds from source when MDEX_NATIVE_BUILD=1 is set in the
       # environment; that path requires rustler itself, not just
