@@ -107,6 +107,16 @@ Application.put_env(:phoenix_kit_catalogue, :test_repo_available, repo_available
 # Exclude integration tests when DB is not available.
 exclude = if repo_available, do: [], else: [:integration]
 
+# Tests for behaviour that exists in local core but not in the released pin.
+# They fail against Hex because the feature isn't there yet, so the default
+# run skips them:
+#
+#     PHOENIX_KIT_PATH=../phoenix_kit mix test --include needs_unreleased_core
+#
+# Currently: PhoenixKit.Migrations.ModuleChain (the shared migration-version
+# reader). Delete each from the tests and this line once the pin catches up.
+exclude = exclude ++ [:needs_unreleased_core]
+
 # Force PhoenixKit's URL prefix cache to an empty string for tests so
 # `Paths.index()` etc. produce paths the test router can match. Admin
 # paths always get the default locale ("en") prefix, so our router
