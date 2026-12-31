@@ -103,6 +103,39 @@ defmodule PhoenixKitCatalogue.API.CommonTest do
     assert :ok = Common.ensure_schema()
   end
 
+  test "ensure_schema/0 reads the marker in the schema PhoenixKit is installed in" do
+    previous = Application.fetch_env(:phoenix_kit, :prefix)
+
+    on_exit(fn ->
+      case previous do
+        {:ok, value} -> Application.put_env(:phoenix_kit, :prefix, value)
+        :error -> Application.delete_env(:phoenix_kit, :prefix)
+      end
+    end)
+
+    Repo.query!("CREATE SCHEMA pkc_named_schema")
+    Repo.query!("CREATE TABLE pkc_named_schema.phoenix_kit_cat_catalogues (id integer)")
+    Application.put_env(:phoenix_kit, :prefix, "pkc_named_schema")
+
+    for {marker, expected} <- [{4, {:error, 4}}, {5, :ok}] do
+      Repo.query!(
+        "COMMENT ON TABLE pkc_named_schema.phoenix_kit_cat_catalogues IS 'pkc_schema:#{marker}'"
+      )
+
+      result =
+        case Common.ensure_schema() do
+          {:error, :internal_error, _message, %{applied: applied}} -> {:error, applied}
+          :ok -> :ok
+        end
+
+      assert result == expected
+    end
+
+    # An empty prefix is how some configs spell "no prefix".
+    Application.put_env(:phoenix_kit, :prefix, "")
+    assert :ok = Common.ensure_schema()
+  end
+
   test "blank?/1" do
     assert Common.blank?(nil) and Common.blank?("") and Common.blank?("  \n")
     refute Common.blank?("a")

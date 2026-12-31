@@ -74,18 +74,32 @@ defmodule PhoenixKitCatalogue.API.Common do
   database chain is at V5, where the unique indexes that make an `external_id`
   safe exist. Without them two rows could take the same id, and the later
   `CREATE UNIQUE INDEX` would fail on the duplicates. `version` defaults to
-  the applied chain version read from the database marker. The marker reader
+  the applied chain version read from the database marker, in the schema
+  PhoenixKit is installed in (`config :phoenix_kit, prefix:`). The marker reader
   answers `0` both for a database that was never migrated and when it could
   not read the marker at all, so `0` is reported as "could not confirm".
   """
   @spec ensure_schema(non_neg_integer()) :: :ok | {:error, atom(), String.t(), map()}
-  def ensure_schema(version \\ PhoenixKitCatalogue.Migrations.migrated_version_runtime()) do
+  def ensure_schema(version \\ applied_schema_version()) do
     if version >= @required_schema do
       :ok
     else
       {:error, :internal_error, schema_message(version),
        %{required: @required_schema, applied: version}}
     end
+  end
+
+  # The marker reader looks in `public` unless told otherwise, where an install
+  # made with `--prefix` has no tables: the version would read 0 and every
+  # write would be refused.
+  defp applied_schema_version do
+    prefix =
+      case Application.get_env(:phoenix_kit, :prefix) do
+        prefix when is_binary(prefix) and prefix != "" -> prefix
+        _none -> "public"
+      end
+
+    PhoenixKitCatalogue.Migrations.migrated_version_runtime(prefix: prefix)
   end
 
   defp schema_message(0) do
