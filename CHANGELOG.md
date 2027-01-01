@@ -1,3 +1,19 @@
+## 0.55.0 - 2027-01-01
+
+No migration.
+
+### Changed
+
+- **Requires `phoenix_kit >= 3.15.0 and < 4.0.0`** (was `>= 3.14.1`). Update core together with this release (`mix deps.update phoenix_kit`); a host on an older core stays on the previous version.
+- Drag handles, sortable lists, badges, dialogs, empty states and "load more" are core's components, and quantities and file sizes use its formatters (#168).
+
+### Fixed
+
+- **A reconnect no longer loses what was not saved on the item form** (#165): smart rules and their order, supplier changes, a staged move, staged sets, metadata fields and dependencies. A later Save used to write the old values. Where something also changed elsewhere, the page wins and says so; nothing is written until Save.
+- **A smart rule's unit is set on its own row** (#164). It could take another row's value.
+- **On an install with a named schema (`--prefix`)** a PDF already waiting is no longer queued for extraction twice (#166), and the shop API's write tools work; they refused every call (#167).
+- **`mix phoenix_kit.update` no longer takes an unreadable database for a missing installation.** The migration version is read through core's `ModuleChain`, which raises when it cannot read it. A failed read used to count as "not installed", which could produce a migration whose rollback drops the module's tables. (#168)
+
 ## 0.54.0 - 2026-12-27
 
 Reviews: `dev_docs/release_reviews/0.54.0/CLAUDE_REVIEW.md`,
