@@ -60,10 +60,11 @@ defmodule PhoenixKitCatalogue.Web.Components do
   ## Examples
 
       <%!-- Minimal item table: just name and SKU --%>
-      <.item_table items={@items} columns={[:name, :sku]} />
+      <.item_table id="items" items={@items} columns={[:name, :sku]} />
 
       <%!-- Full-featured table with search, pricing, and actions --%>
       <.item_table
+        id="catalogue-items"
         items={@items}
         columns={[:name, :sku, :base_price, :price, :unit, :status, :category, :manufacturer]}
         markup_percentage={@catalogue.markup_percentage}
@@ -95,6 +96,7 @@ defmodule PhoenixKitCatalogue.Web.Components do
     only: [popover_panel: 1, toggle_popover: 1, hide_popover: 2]
 
   import PhoenixKitWeb.Components.Core.Select, only: [select: 1]
+  import PhoenixKitWeb.Components.Core.Sortable, only: [sortable_tbody: 1]
   import PhoenixKitWeb.Components.Core.TableDefault
   import PhoenixKitWeb.Components.Core.TableRowMenu
   import PhoenixKitWeb.Components.Core.Textarea, only: [textarea: 1]
@@ -2851,8 +2853,9 @@ defmodule PhoenixKitCatalogue.Web.Components do
       table/card toggle button and shows items as cards on mobile. The card view
       shows the item name as the title, selected columns as key-value fields,
       and action buttons in the card footer.
-    * `id` — unique ID for the component (required when `cards` is true, used by
-      the JS hook to persist view preference)
+    * `id` — ID for the component (required; give each table on a page its
+      own). The view-toggle hook persists the preference under it, and the
+      body is always `"<id>-tbody"`, reorderable or not
     * `markup_percentage` — catalogue markup for `:price` and `:final_price` columns
       (required when either is listed; ignored otherwise)
     * `discount_percentage` — catalogue discount for `:discount` and `:final_price`
@@ -2875,7 +2878,7 @@ defmodule PhoenixKitCatalogue.Web.Components do
   ## Examples
 
       <%!-- Table only --%>
-      <.item_table items={@items} columns={[:name, :sku, :base_price]} />
+      <.item_table id="items" items={@items} columns={[:name, :sku, :base_price]} />
 
       <%!-- With card view toggle --%>
       <.item_table
@@ -2923,7 +2926,7 @@ defmodule PhoenixKitCatalogue.Web.Components do
   )
 
   attr(:show_toggle, :boolean, default: true)
-  attr(:id, :string, default: nil)
+  attr(:id, :string, required: true)
   attr(:storage_key, :string, default: nil)
 
   attr(:view_mode, :string,
@@ -3023,7 +3026,6 @@ defmodule PhoenixKitCatalogue.Web.Components do
       assigns
       |> assign(:has_actions, has_actions?(assigns))
       |> assign(:card_columns, Enum.reject(assigns.columns, &(&1 == :name)))
-      |> assign(:reorder_scope_attrs, build_reorder_scope_attrs(assigns[:reorder_scope] || %{}))
       # Featured images / file indicators get their own slim column
       # (inline-left of the name made rows jagged); it only exists when at
       # least one row would render a thumb or a paperclip.
@@ -3130,16 +3132,13 @@ defmodule PhoenixKitCatalogue.Web.Components do
           <.actions_header_cell :if={@has_actions} />
         </.table_default_row>
       </.table_default_header>
-      <tbody
-        id={if @on_reorder, do: "#{@id || "items-tbody"}-tbody"}
-        data-sortable={if @on_reorder, do: "true"}
-        data-sortable-event={@on_reorder}
-        data-sortable-items=".sortable-item"
-        data-sortable-hide-source="false"
-        data-sortable-group={@reorder_group}
-        data-sortable-handle={if @on_reorder, do: ".pk-drag-handle"}
-        phx-hook={if @on_reorder, do: "SortableGrid"}
-        {@reorder_scope_attrs}
+      <.sortable_tbody
+        id={"#{@id}-tbody"}
+        enabled={!!@on_reorder}
+        event={@on_reorder}
+        scope={@reorder_scope}
+        group={@reorder_group}
+        data-sortable-hide-source={if @on_reorder, do: "false"}
       >
         <.table_default_row
           :for={item <- @items}
@@ -3210,7 +3209,7 @@ defmodule PhoenixKitCatalogue.Web.Components do
             preview_event={@preview_event}
           />
         </.table_default_row>
-      </tbody>
+      </.sortable_tbody>
       <:card_actions :let={item} :if={@has_actions}>
         <.card_action_buttons
           item={item}
@@ -3522,23 +3521,6 @@ defmodule PhoenixKitCatalogue.Web.Components do
   defp selected?(nil, _uuid), do: false
   defp selected?(%MapSet{} = set, uuid), do: MapSet.member?(set, uuid)
   defp selected?(_, _), do: false
-
-  defp build_reorder_scope_attrs(scope) when is_map(scope) do
-    Enum.flat_map(scope, fn {key, value} ->
-      attr_name = "data-sortable-scope-" <> dash_case(to_string(key))
-      [{attr_name, scope_value_to_string(value)}]
-    end)
-  end
-
-  defp scope_value_to_string(nil), do: ""
-  defp scope_value_to_string(v) when is_binary(v), do: v
-  defp scope_value_to_string(v), do: to_string(v)
-
-  defp dash_case(name) do
-    name
-    |> String.replace("_", "-")
-    |> String.downcase()
-  end
 
   defp card_fields(
          item,
