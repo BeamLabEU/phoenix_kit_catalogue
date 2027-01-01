@@ -2230,7 +2230,7 @@ defmodule PhoenixKitCatalogue.Web.Components do
   ## Examples
 
       <.view_mode_toggle storage_key="catalogue-items" />
-      <.item_table cards={true} show_toggle={false} storage_key="catalogue-items" ... />
+      <.item_table id="items" cards={true} show_toggle={false} storage_key="catalogue-items" ... />
   """
   attr(:storage_key, :string, required: true)
   attr(:class, :string, default: "")
@@ -3048,7 +3048,7 @@ defmodule PhoenixKitCatalogue.Web.Components do
       view_mode={@view_mode}
       view_event={@view_event}
       {card_media_frame()}
-      {if @id, do: table_fit(), else: %{}}
+      {table_fit()}
       card_context_menu={@context_menu}
       items={@items}
       on_reorder={@on_reorder}

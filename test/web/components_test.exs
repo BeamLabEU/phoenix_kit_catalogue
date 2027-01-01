@@ -341,6 +341,17 @@ defmodule PhoenixKitCatalogue.Web.ComponentsTest do
       refute html =~ "sortable-item"
     end
 
+    test "every example in the docs passes the required id" do
+      # Without an id the component raises, so an example that leaves it out
+      # crashes the page of whoever copies it.
+      for path <- ["README.md", "lib/phoenix_kit_catalogue/web/components.ex"] do
+        examples = Regex.scan(~r/<\.item_table\s.*?\/>/s, File.read!(path)) |> List.flatten()
+
+        assert examples != []
+        for example <- examples, do: assert(example =~ ~r/\sid=/, "#{path}: #{example}")
+      end
+    end
+
     test "two tables on one page get different body ids" do
       assigns = %{a: [table_item("0002")], b: [table_item("0003")]}
 

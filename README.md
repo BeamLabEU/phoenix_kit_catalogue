@@ -390,7 +390,7 @@ Data-driven item table with opt-in columns, actions, and card view:
 
 ```heex
 <%!-- Minimal --%>
-<.item_table items={@items} columns={[:name, :sku]} />
+<.item_table id="my-items" items={@items} columns={[:name, :sku]} />
 
 <%!-- Full featured with card view --%>
 <.item_table
@@ -403,6 +403,8 @@ Data-driven item table with opt-in columns, actions, and card view:
   id="my-items"
 />
 ```
+
+`id` is required, and each table on a page needs its own: the table body's id is built from it (`"<id>-tbody"`). Without one the component raises.
 
 Available columns: `:name`, `:sku`, `:base_price`, `:price` (post-markup), `:discount`, `:final_price` (post-discount), `:unit`, `:status`, `:category`, `:catalogue`, `:manufacturer`, `:item_type`. Pass `markup_percentage={@cat.markup_percentage}` when using `:price` or `:final_price`; pass `discount_percentage={@cat.discount_percentage}` when using `:discount` or `:final_price`; pass `catalogue_item_type={@cat.item_type}` for `:item_type` and the "Service" badge when the items are not loaded with their catalogue.
 
