@@ -1160,13 +1160,18 @@ defmodule PhoenixKitCatalogue.Web.Components.ItemPickerTest do
       [_, block] = String.split(source, "  def item_picker(assigns) do", parts: 2)
       [call, _] = String.split(block, "\n  end", parts: 2)
 
-      [_, attr_block] =
-        String.split(source, "  attr(:id, :string, required: true)", parts: 2)
+      # The wrapper's attrs run from its `id` declaration to its `def`. Other
+      # components above it declare a required `id` too, so take the last one
+      # before the `def`.
+      attr_block =
+        source
+        |> String.split("  def item_picker(assigns) do", parts: 2)
+        |> hd()
+        |> String.split("  attr(:id, :string, required: true)")
+        |> List.last()
 
       declared =
         attr_block
-        |> String.split("  def item_picker(assigns) do", parts: 2)
-        |> hd()
         |> then(&Regex.scan(~r/attr\(:(\w+),/, &1))
         |> Enum.map(fn [_, name] -> name end)
 

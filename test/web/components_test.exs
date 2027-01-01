@@ -8,6 +8,7 @@ defmodule PhoenixKitCatalogue.Web.ComponentsTest do
   """
   use ExUnit.Case, async: true
 
+  import Phoenix.Component, only: [sigil_H: 2]
   import Phoenix.LiveViewTest
   import PhoenixKitCatalogue.Web.Components
 
@@ -306,6 +307,81 @@ defmodule PhoenixKitCatalogue.Web.ComponentsTest do
 
       # 100 * 1.15 = 115.00
       assert html =~ "115"
+    end
+  end
+
+  # ─────────────────────────────────────────────────────────────────
+  # item_table — the body's id and the reorder wiring
+  # ─────────────────────────────────────────────────────────────────
+
+  describe "item_table/1 body" do
+    defp tbody_tags(html) do
+      Regex.scan(~r/<tbody\b[^>]*>/, html) |> List.flatten()
+    end
+
+    defp table_item(suffix) do
+      %Item{uuid: "019d1337-0000-7fa9-bea8-6e54bda3#{suffix}", name: "Row #{suffix}"}
+    end
+
+    test "the body has an id when the table is not reorderable" do
+      # Scope and group are set, so the refutes below prove a disabled body
+      # drops them along with the hook.
+      html =
+        render_component(&item_table/1,
+          items: [table_item("0001")],
+          id: "plain",
+          reorder_scope: %{category_uuid: "cat-1"},
+          reorder_group: "catalogue-items"
+        )
+
+      assert [tag] = tbody_tags(html)
+      assert tag =~ ~s(id="plain-tbody")
+      refute tag =~ "phx-hook"
+      refute tag =~ "data-sortable"
+      refute html =~ "sortable-item"
+    end
+
+    test "two tables on one page get different body ids" do
+      assigns = %{a: [table_item("0002")], b: [table_item("0003")]}
+
+      html =
+        rendered_to_string(~H"""
+        <.item_table id="first" items={@a} />
+        <.item_table id="second" items={@b} />
+        """)
+
+      ids =
+        html
+        |> tbody_tags()
+        |> Enum.map(fn tag -> Regex.run(~r/id="([^"]+)"/, tag, capture: :all_but_first) end)
+
+      assert ids == [["first-tbody"], ["second-tbody"]]
+    end
+
+    test "a reorderable table wires the SortableGrid hook with its event, scope and group" do
+      html =
+        render_component(&item_table/1,
+          items: [table_item("0004")],
+          id: "sortable",
+          on_reorder: "reorder_items",
+          reorder_scope: %{category_uuid: "cat-1"},
+          reorder_group: "catalogue-items"
+        )
+
+      assert [tag] = tbody_tags(html)
+      assert tag =~ ~s(id="sortable-tbody")
+      assert tag =~ ~s(phx-hook="SortableGrid")
+      assert tag =~ ~s(data-sortable="true")
+      assert tag =~ ~s(data-sortable-event="reorder_items")
+      assert tag =~ ~s(data-sortable-items=".sortable-item")
+      assert tag =~ ~s(data-sortable-handle=".pk-drag-handle")
+      assert tag =~ ~s(data-sortable-hide-source="false")
+      assert tag =~ ~s(data-sortable-group="catalogue-items")
+      assert tag =~ ~s(data-sortable-scope-category-uuid="cat-1")
+      # The row itself is draggable: it carries the item class and a handle.
+      assert [row] = Regex.run(~r/<tr\b[^>]*data-id="[^"]*0004"[^>]*>.*?<\/tr>/s, html)
+      assert row =~ ~r/class="[^"]*\bsortable-item\b/
+      assert row =~ ~r/class="[^"]*\bpk-drag-handle\b/
     end
   end
 

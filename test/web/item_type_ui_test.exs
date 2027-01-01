@@ -279,7 +279,8 @@ defmodule PhoenixKitCatalogue.Web.ItemTypeUITest do
         render_component(&Components.item_table/1,
           items: [ctx.transport, ctx.panel],
           columns: [:name, :status, :item_type],
-          cards: false
+          cards: false,
+          id: "item-type-table"
         )
 
       assert html =~ ~s(data-item-type-badge="#{ctx.transport.uuid}")
@@ -296,7 +297,8 @@ defmodule PhoenixKitCatalogue.Web.ItemTypeUITest do
           items: [bare],
           columns: [:name, :status],
           catalogue_item_type: "service",
-          cards: false
+          cards: false,
+          id: "fallback-type-table"
         )
 
       assert html =~ ~s(data-item-type-badge="#{bare.uuid}")
