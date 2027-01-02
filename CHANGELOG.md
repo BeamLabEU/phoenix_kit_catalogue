@@ -1,10 +1,11 @@
-## 0.55.0 - 2027-01-01
+## 0.55.0 - 2027-01-02
 
 No migration.
 
 ### Changed
 
 - **Requires `phoenix_kit >= 3.15.0 and < 4.0.0`** (was `>= 3.14.1`). Update core together with this release (`mix deps.update phoenix_kit`); a host on an older core stays on the previous version.
+- **`<.item_table>` needs an `id`** (#169), and each table on a page its own. Without one the component raises, so add it wherever your own pages use the component. The table body's id is always `"<id>-tbody"`.
 - Drag handles, sortable lists, badges, dialogs, empty states and "load more" are core's components, and quantities and file sizes use its formatters (#168).
 
 ### Fixed
